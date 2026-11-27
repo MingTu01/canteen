@@ -116,6 +116,25 @@ const qrPreviewUrl = ref('')
 let qrPreviewTimer: ReturnType<typeof setTimeout> | null = null
 let qrPreviewObjectUrl = ''
 
+const samplePeople = 3
+const sampleCode = 'V202611270000000001'
+const PREVIEW_QR_DATA = `${sampleCode}ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdef`
+
+const sampleStyle = computed(() => {
+  const boxW = config.qrSize * QR_PREVIEW_W
+  const gap = Math.round(boxW * 0.05)
+  const fs = Math.max(8, Math.round(boxW * 0.055))
+  const blockH = Math.round(fs * 3.1)
+  const top = config.qrY * previewH.value + boxW + gap
+  const above = top + blockH > previewH.value
+  return {
+    left: `${config.qrX * QR_PREVIEW_W}px`,
+    width: `${boxW}px`,
+    top: `${above ? Math.max(0, config.qrY * previewH.value - blockH - gap) : top}px`,
+    fontSize: `${fs}px`,
+  }
+})
+
 function dotType(style: string): string {
   if (style === 'square') return 'square'
   if (style === 'dots') return 'dot'
@@ -129,7 +148,7 @@ async function renderQrPreview(): Promise<void> {
       width: 360,
       height: 360,
       type: 'canvas',
-      data: 'V202611270000000001',
+      data: PREVIEW_QR_DATA,
       margin: 0,
       qrOptions: { errorCorrectionLevel: config.qrLogoUrl ? 'H' : 'M' },
       dotsOptions: { color: dark, type: (config.qrStyle || 'rounded') as never },
@@ -474,6 +493,14 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                       draggable="false"
                     />
                     <span v-else>二维码</span>
+                  </div>
+                  <div
+                    v-if="config.templateImageUrl && qrPreviewUrl"
+                    class="qr-editor__sample"
+                    :style="sampleStyle"
+                  >
+                    <strong>{{ samplePeople }} 人用餐</strong>
+                    <span>券码 {{ sampleCode }}</span>
                   </div>
                 </div>
                 <div class="qr-editor__controls">
@@ -827,6 +854,33 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   background: #fff;
   border-radius: 2px;
   pointer-events: none;
+}
+
+.qr-editor__sample {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 6px;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  text-align: center;
+  color: #1f2329;
+  pointer-events: none;
+  line-height: 1.3;
+
+  strong {
+    color: #07c160;
+    font-weight: 700;
+  }
+
+  span {
+    color: #86909c;
+    font-size: 0.82em;
+    word-break: break-all;
+  }
 }
 
 .qr-style-form {

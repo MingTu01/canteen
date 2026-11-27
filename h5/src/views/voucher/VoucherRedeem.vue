@@ -428,15 +428,27 @@ function fmt(t?: string): string {
         <!-- 浮空卡片 -->
         <transition name="float">
           <div v-if="card" class="float-card" :class="card.tone === 'ok' ? 'is-ok' : 'is-bad'">
-            <div class="fc__head">
-              <span class="fc__no">{{ card.voucherNo }}</span>
+            <div class="fc__top">
+              <div class="fc__issuer">
+                <span class="fc__avatar">{{ (card.issuerName || '?').slice(0, 1) }}</span>
+                <div class="fc__issuer-text">
+                  <p class="fc__label">派发人</p>
+                  <p class="fc__name">{{ card.issuerName || '—' }}</p>
+                </div>
+              </div>
               <span class="fc__status">{{ card.statusText }}</span>
             </div>
-            <div class="fc__rows">
-              <span>派发人：{{ card.issuerName }}</span>
-              <span>人数：{{ card.peopleCount }} 人</span>
-              <span>有效期至：{{ fmt(card.expireAt) }}</span>
+
+            <div v-if="card.tone === 'ok'" class="fc__people">
+              <span class="fc__people-num">{{ card.peopleCount }}</span>
+              <span class="fc__people-unit">人用餐</span>
             </div>
+
+            <div class="fc__meta">
+              <span>有效期至 {{ fmt(card.expireAt) }}</span>
+              <span class="fc__no">券码 {{ card.voucherNo }}</span>
+            </div>
+
             <p v-if="card.detail" class="fc__detail">{{ card.detail }}</p>
 
             <template v-if="card.mode === 'auto'">
@@ -741,19 +753,56 @@ function fmt(t?: string): string {
 }
 
 .fc {
-  &__head {
+  &__top {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
+    gap: 12px;
   }
 
-  &__no {
-    font-size: 15px;
+  &__issuer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  &__avatar {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #07c160, #4ad991);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__issuer-text {
+    min-width: 0;
+  }
+
+  &__label {
+    margin: 0;
+    font-size: 11px;
+    color: #969799;
+  }
+
+  &__name {
+    margin: 2px 0 0;
+    font-size: 18px;
     font-weight: 700;
     color: #1f2329;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__status {
+    flex-shrink: 0;
     font-size: 12px;
     padding: 2px 10px;
     border-radius: 999px;
@@ -761,13 +810,42 @@ function fmt(t?: string): string {
     color: #07c160;
   }
 
-  &__rows {
+  &__people {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin-top: 8px;
-    font-size: 13px;
-    color: #646566;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: #f2fbf5;
+    border-radius: 12px;
+  }
+
+  &__people-num {
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 1;
+    color: #07c160;
+  }
+
+  &__people-unit {
+    font-size: 15px;
+    font-weight: 600;
+    color: #07c160;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: #969799;
+  }
+
+  &__no {
+    font-size: 11px;
+    color: #c8c9cc;
   }
 
   &__detail {
