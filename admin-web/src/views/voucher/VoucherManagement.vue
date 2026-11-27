@@ -24,6 +24,7 @@ import {
   ElTag,
 } from 'element-plus'
 import { Plus, Trash2, Download } from 'lucide-vue-next'
+import QRCodeStyling from 'qr-code-styling'
 import Layout from '@/components/Layout.vue'
 import PageContainer from '@/components/PageContainer.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
@@ -59,6 +60,7 @@ const loadConfig = async () => {
     const c = await voucherApi.getConfig(storeId.value)
     Object.assign(config, c)
     await nextTick()
+    scheduleQrPreview()
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -108,6 +110,56 @@ const boxStyle = computed(() => ({
   width: `${config.qrSize * QR_PREVIEW_W}px`,
   height: `${config.qrSize * QR_PREVIEW_W}px`,
 }))
+
+/* ===== 二维码实时预览(示例数据,仅用于看样式/大小/位置) ===== */
+const qrPreviewUrl = ref('')
+let qrPreviewTimer: ReturnType<typeof setTimeout> | null = null
+let qrPreviewObjectUrl = ''
+
+function dotType(style: string): string {
+  if (style === 'square') return 'square'
+  if (style === 'dots') return 'dot'
+  return 'extra-rounded'
+}
+
+async function renderQrPreview(): Promise<void> {
+  try {
+    const dark = config.qrDarkColor || '#1F2329'
+    const qr = new QRCodeStyling({
+      width: 360,
+      height: 360,
+      type: 'canvas',
+      data: 'V202611270000000001',
+      margin: 0,
+      qrOptions: { errorCorrectionLevel: config.qrLogoUrl ? 'H' : 'M' },
+      dotsOptions: { color: dark, type: (config.qrStyle || 'rounded') as never },
+      cornersSquareOptions: { color: dark, type: dotType(config.qrStyle) as never },
+      cornersDotOptions: { color: dark, type: (config.qrStyle === 'dots' ? 'dot' : 'square') as never },
+      backgroundOptions: { color: config.qrLightColor || '#FFFFFF' },
+      image: config.qrLogoUrl || undefined,
+      imageOptions: { crossOrigin: 'anonymous', margin: 4, imageSize: 0.35, hideBackgroundDots: true },
+    })
+    const blob = (await qr.getRawData('png')) as Blob | null
+    if (!blob) return
+    if (qrPreviewObjectUrl) URL.revokeObjectURL(qrPreviewObjectUrl)
+    qrPreviewObjectUrl = URL.createObjectURL(blob)
+    qrPreviewUrl.value = qrPreviewObjectUrl
+  } catch {
+    /* 预览失败不影响保存 */
+  }
+}
+
+function scheduleQrPreview(): void {
+  if (qrPreviewTimer) clearTimeout(qrPreviewTimer)
+  qrPreviewTimer = setTimeout(() => {
+    void renderQrPreview()
+  }, 150)
+}
+
+watch(
+  () => [config.qrStyle, config.qrDarkColor, config.qrLightColor, config.qrLogoUrl],
+  scheduleQrPreview,
+)
 
 let dragging = false
 let dragStartX = 0
@@ -407,13 +459,21 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                   <div
                     v-if="config.templateImageUrl"
                     class="qr-editor__box"
+                    :class="{ 'has-qr': qrPreviewUrl }"
                     :style="boxStyle"
                     @pointerdown="onBoxPointerDown"
                     @pointermove="onBoxPointerMove"
                     @pointerup="onBoxPointerUp"
                     @pointercancel="onBoxPointerUp"
                   >
-                    <span>二维码</span>
+                    <img
+                      v-if="qrPreviewUrl"
+                      :src="qrPreviewUrl"
+                      class="qr-editor__qr"
+                      alt="二维码预览"
+                      draggable="false"
+                    />
+                    <span v-else>二维码</span>
                   </div>
                 </div>
                 <div class="qr-editor__controls">
@@ -430,36 +490,38 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                     <span class="ctrl-value">{{ Math.round(config.qrSize * 100) }}%</span>
                   </div>
                   <p class="hint">拖动方框调整位置;数值: X {{ config.qrX.toFixed(3) }} / Y {{ config.qrY.toFixed(3) }} / 大小 {{ config.qrSize.toFixed(3) }}</p>
+
+                  <ElForm label-width="96px" label-position="left" class="qr-style-form">
+                    <ElFormItem label="点样式">
+                      <ElSelect v-model="config.qrStyle" style="width: 220px">
+                        <ElOption label="圆点 (rounded)" value="rounded" />
+                        <ElOption label="圆角方块 (extra-rounded)" value="extra-rounded" />
+                        <ElOption label="小圆点 (dots)" value="dots" />
+                        <ElOption label="经典 (classy)" value="classy" />
+                        <ElOption label="优雅圆角 (classy-rounded)" value="classy-rounded" />
+                        <ElOption label="方块 (square)" value="square" />
+                      </ElSelect>
+                    </ElFormItem>
+                    <ElFormItem label="前景色">
+                      <ElColorPicker v-model="config.qrDarkColor" />
+                      <span class="hint">二维码点/角标的颜色</span>
+                    </ElFormItem>
+                    <ElFormItem label="底色">
+                      <ElColorPicker v-model="config.qrLightColor" />
+                      <span class="hint">建议白色,保证识别率</span>
+                    </ElFormItem>
+                    <ElFormItem label="居中 LOGO">
+                      <ImageUploader
+                        v-model="config.qrLogoUrl"
+                        label="LOGO"
+                        loose
+                        hint="建议正方形透明 PNG,不小于 200×200"
+                      />
+                    </ElFormItem>
+                    <p class="hint">左侧为实时预览;修改样式/颜色/LOGO 会立即反映到二维码上。</p>
+                  </ElForm>
                 </div>
               </div>
-            </div>
-
-            <div class="panel panel--wide">
-              <h3 class="panel__title">二维码样式与 LOGO</h3>
-              <ElForm label-width="140px" label-position="left">
-                <ElFormItem label="点样式">
-                  <ElSelect v-model="config.qrStyle" style="width: 240px">
-                    <ElOption label="圆点 (rounded)" value="rounded" />
-                    <ElOption label="圆角方块 (extra-rounded)" value="extra-rounded" />
-                    <ElOption label="小圆点 (dots)" value="dots" />
-                    <ElOption label="经典 (classy)" value="classy" />
-                    <ElOption label="优雅圆角 (classy-rounded)" value="classy-rounded" />
-                    <ElOption label="方块 (square)" value="square" />
-                  </ElSelect>
-                </ElFormItem>
-                <ElFormItem label="前景色">
-                  <ElColorPicker v-model="config.qrDarkColor" />
-                  <span class="hint">二维码点/角标的颜色</span>
-                </ElFormItem>
-                <ElFormItem label="底色">
-                  <ElColorPicker v-model="config.qrLightColor" />
-                  <span class="hint">二维码背景色,建议白色以保证识别率</span>
-                </ElFormItem>
-                <ElFormItem label="居中 LOGO">
-                  <ImageUploader v-model="config.qrLogoUrl" label="LOGO" loose hint="建议正方形透明 PNG,不小于 200×200" />
-                </ElFormItem>
-                <p class="hint">LOGO 会自动居中叠加在二维码中心;开启 LOGO 后二维码使用高容错等级,仍可正常识别。</p>
-              </ElForm>
             </div>
           </div>
 
@@ -750,6 +812,25 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   cursor: move;
   border-radius: 4px;
   user-select: none;
+
+  &.has-qr {
+    background: transparent;
+    border-style: dashed;
+  }
+}
+
+.qr-editor__qr {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.qr-style-form {
+  margin-top: 16px;
 }
 
 .qr-editor__controls {

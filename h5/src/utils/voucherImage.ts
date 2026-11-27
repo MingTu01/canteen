@@ -18,6 +18,8 @@ export interface ComposeOptions {
   qrDarkColor?: string
   qrLightColor?: string
   qrLogoUrl?: string
+  voucherNo?: string
+  peopleCount?: number
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>()
@@ -65,8 +67,70 @@ export async function composeVoucherImage(opts: ComposeOptions): Promise<string>
 
   const qrPx = Math.max(40, Math.round(opts.qrSize * W))
   const qrCanvas = await renderQr(opts, qrPx)
-  ctx.drawImage(qrCanvas, Math.round(opts.qrX * W), Math.round(opts.qrY * H), qrPx, qrPx)
+  const qrTop = Math.round(opts.qrY * H)
+  ctx.drawImage(qrCanvas, Math.round(opts.qrX * W), qrTop, qrPx, qrPx)
+
+  // 在二维码下方(空间不足则上方)绘制券码,方便客户/核销员手动输入
+  if (opts.voucherNo) {
+    drawCodeBadge(ctx, W, H, qrTop, qrPx, opts.voucherNo, opts.peopleCount || 1)
+  }
   return canvas.toDataURL('image/png')
+}
+
+function drawCodeBadge(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  qrTop: number,
+  qrPx: number,
+  voucherNo: string,
+  peopleCount: number,
+): void {
+  const fs = Math.max(14, Math.round(W * 0.032))
+  const text = `${voucherNo} · ${peopleCount} 人`
+  ctx.font = `600 ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
+  const tw = ctx.measureText(text).width
+  const padX = Math.round(fs * 0.8)
+  const padY = Math.round(fs * 0.5)
+  const boxW = Math.min(W - 24, tw + padX * 2)
+  const boxH = fs + padY * 2
+  const bx = Math.round((W - boxW) / 2)
+  const gap = Math.round(fs * 0.6)
+  let by = qrTop + qrPx + gap
+  if (by + boxH > H - 12) by = qrTop - boxH - gap
+  by = Math.max(12, Math.min(H - boxH - 12, by))
+
+  ctx.save()
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.16)'
+  ctx.shadowBlur = Math.round(fs * 0.5)
+  ctx.shadowOffsetY = Math.round(fs * 0.12)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)'
+  roundRect(ctx, bx, by, boxW, boxH, boxH / 2)
+  ctx.fill()
+  ctx.restore()
+
+  ctx.fillStyle = '#1F2329'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, bx + boxW / 2, by + boxH / 2 + 1)
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + w, y, x + w, y + h, radius)
+  ctx.arcTo(x + w, y + h, x, y + h, radius)
+  ctx.arcTo(x, y + h, x, y, radius)
+  ctx.arcTo(x, y, x + w, y, radius)
+  ctx.closePath()
 }
 
 async function renderQr(opts: ComposeOptions, size: number): Promise<HTMLCanvasElement> {

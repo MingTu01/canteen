@@ -44,6 +44,7 @@ const loading = ref(true)
 const perms = ref<VoucherPermissions | null>(null)
 const videoEl = ref<HTMLVideoElement | null>(null)
 const cameraError = ref('')
+const cameraStarted = ref(false)
 const starting = ref(false)
 const processing = ref(false)
 const card = ref<ScanCard | null>(null)
@@ -70,7 +71,13 @@ onMounted(async () => {
     loading.value = false
   }
   if (perms.value?.canVerify) {
-    await startCamera()
+    // 不自动开启摄像头:微信/浏览器要求由用户手势触发,否则会被静默拒绝
+    if (!window.isSecureContext) {
+      cameraError.value = '当前页面不是 HTTPS，浏览器会禁止调用摄像头'
+    } else if (!navigator.mediaDevices?.getUserMedia) {
+      cameraError.value =
+        '当前浏览器不支持网页摄像头（iPhone 微信常见），请使用微信扫一扫或手动输入券码'
+    }
   } else {
     router.replace('/profile')
   }
@@ -83,22 +90,34 @@ onBeforeUnmount(() => {
 
 async function startCamera(): Promise<void> {
   if (!videoEl.value || starting.value) return
+  if (!window.isSecureContext) {
+    cameraError.value = '当前页面不是 HTTPS，浏览器会禁止调用摄像头'
+    return
+  }
   if (!navigator.mediaDevices?.getUserMedia) {
-    cameraError.value = '当前环境不支持网页摄像头（iPhone 微信常见），请使用微信扫一扫或手动输入券码'
+    cameraError.value = '当前浏览器不支持网页摄像头（iPhone 微信常见），请使用微信扫一扫或手动输入券码'
     return
   }
   starting.value = true
   cameraError.value = ''
+  const onResult = (result: { getText: () => string } | null | undefined): void => {
+    if (result) onDecoded(result.getText())
+  }
   try {
     controls = await reader.decodeFromConstraints(
       { video: { facingMode: { ideal: 'environment' } }, audio: false },
       videoEl.value,
-      (result) => {
-        if (result) onDecoded(result.getText())
-      },
+      onResult,
     )
+    cameraStarted.value = true
   } catch (err) {
-    cameraError.value = explainCameraError(err)
+    try {
+      // 后置摄像头不可用时退回任意摄像头
+      controls = await reader.decodeFromConstraints({ video: true, audio: false }, videoEl.value, onResult)
+      cameraStarted.value = true
+    } catch (err2) {
+      cameraError.value = explainCameraError(err2, err)
+    }
   } finally {
     starting.value = false
   }
@@ -111,16 +130,24 @@ function stopCamera(): void {
     /* ignore */
   }
   controls = null
+  cameraStarted.value = false
 }
 
-function explainCameraError(err: unknown): string {
+function explainCameraError(err: unknown, firstErr?: unknown): string {
   const name = (err as { name?: string } | null)?.name || ''
-  if (name === 'NotAllowedError') return '摄像头权限被拒绝，请在浏览器设置中允许访问摄像头'
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return '未检测到可用摄像头'
-  if (name === 'NotSupportedError' || name === 'SecurityError') {
-    return '当前环境不支持网页摄像头（iPhone 微信常见），请使用微信扫一扫或手动输入券码'
+  const firstName = (firstErr as { name?: string } | null)?.name || ''
+  const suffix = name || firstName ? `（${name || firstName}）` : ''
+  if (name === 'NotAllowedError' || firstName === 'NotAllowedError') {
+    return `摄像头权限被拒绝，请在浏览器/微信设置中允许访问摄像头${suffix}`
   }
-  return '摄像头不可用，请使用微信扫一扫或手动输入券码'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return `未检测到可用摄像头${suffix}`
+  if (name === 'NotSupportedError' || name === 'SecurityError' || name === 'TypeError') {
+    return `当前环境不支持网页摄像头（iPhone 微信常见），请使用微信扫一扫或手动输入券码${suffix}`
+  }
+  if (name === 'NotReadableError' || name === 'AbortError') {
+    return `摄像头被其他应用占用或启动失败，请关闭相机类应用后重试${suffix}`
+  }
+  return `摄像头不可用，请使用手动输入券码或微信扫一扫${suffix}`
 }
 
 function isBlocked(): boolean {
@@ -356,7 +383,7 @@ function fmt(t?: string): string {
       <section class="scanner">
         <video ref="videoEl" class="scanner__video" autoplay muted playsinline />
 
-        <template v-if="!cameraError">
+        <template v-if="cameraStarted && !cameraError">
           <div class="scanner__frame">
             <div class="scanner__line" />
           </div>
@@ -367,6 +394,18 @@ function fmt(t?: string): string {
             手输券码
           </button>
         </template>
+
+        <!-- 未开启相机:必须由用户点击触发(微信/浏览器要求手势) -->
+        <div v-else-if="!cameraError" class="scanner__start">
+          <p class="scanner__start-title">开启摄像头扫码核销</p>
+          <p class="scanner__start-tip">微信/浏览器需要你主动点击后才允许使用摄像头</p>
+          <van-button type="primary" round :loading="starting" @click="startCamera">
+            开启摄像头
+          </van-button>
+          <button class="scanner__manual-btn" type="button" @click="manualOpen = true">
+            手输券码
+          </button>
+        </div>
 
         <!-- 相机不可用降级 -->
         <div v-else class="fallback">
@@ -557,10 +596,37 @@ function fmt(t?: string): string {
   overflow: hidden;
 
   &__video {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    display: block;
+  }
+
+  &__start {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 24px;
+    text-align: center;
+    color: #fff;
+    background: radial-gradient(circle at 50% 40%, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.75));
+  }
+
+  &__start-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  &__start-tip {
+    font-size: 12px;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.78);
+    margin: 0 0 4px;
   }
 
   &__frame {

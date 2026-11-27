@@ -115,6 +115,8 @@ async function submit(): Promise<void> {
       qrDarkColor: r.qrDarkColor,
       qrLightColor: r.qrLightColor,
       qrLogoUrl: r.qrLogoUrl,
+      voucherNo: r.voucherNo,
+      peopleCount: r.peopleCount,
     })
     showResult.value = true
     showSuccessToast('餐券已生成')
@@ -123,6 +125,15 @@ async function submit(): Promise<void> {
     if (err instanceof Error) showFailToast(err.message)
   } finally {
     submitting.value = false
+  }
+}
+
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text)
+    showSuccessToast('券码已复制')
+  } catch {
+    showFailToast('复制失败，请手动长按选择')
   }
 }
 
@@ -205,6 +216,8 @@ async function regen(r: VoucherRecord): Promise<void> {
       qrDarkColor: info.qrDarkColor,
       qrLightColor: info.qrLightColor,
       qrLogoUrl: info.qrLogoUrl,
+      voucherNo: info.voucherNo,
+      peopleCount: info.peopleCount,
     })
     showRegen.value = true
   } catch (err) {
@@ -326,6 +339,10 @@ async function onVoid(r: VoucherRecord): Promise<void> {
       <div v-if="result" class="result">
         <div class="result__title">餐券已生成</div>
         <div class="result__sub">共 {{ result.peopleCount }} 人 · 有效期至 {{ formatDate(new Date(result.expireAt)) }}</div>
+        <div class="result__code">
+          <span>券码 {{ result.voucherNo }}</span>
+          <button type="button" @click="copyText(result.voucherNo)">复制</button>
+        </div>
         <img :src="imageUrl" class="result__img" alt="餐券" />
         <div class="result__hint">长按图片保存后发送给客户(微信中可长按保存/转发)</div>
         <div class="result__actions">
@@ -347,6 +364,10 @@ async function onVoid(r: VoucherRecord): Promise<void> {
       <div v-if="regenInfo" class="result">
         <div class="result__title">餐券图片</div>
         <div class="result__sub">共 {{ regenInfo.peopleCount }} 人 · {{ regenInfo.voucherNo }}</div>
+        <div class="result__code">
+          <span>券码 {{ regenInfo.voucherNo }}</span>
+          <button type="button" @click="copyText(regenInfo.voucherNo)">复制</button>
+        </div>
         <img :src="regenImage" class="result__img" alt="餐券" />
         <div class="result__hint">长按图片保存后发送给客户</div>
         <van-button type="primary" block round @click="showRegen = false">完成</van-button>
@@ -585,6 +606,29 @@ async function onVoid(r: VoucherRecord): Promise<void> {
     text-align: center;
     font-size: 13px;
     color: #646a73;
+  }
+
+  &__code {
+    margin: 10px auto 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 13px;
+    color: #1f2329;
+    background: #f4f5f7;
+    border-radius: 999px;
+    padding: 8px 14px;
+    width: fit-content;
+
+    button {
+      border: none;
+      background: transparent;
+      color: #ff6b2c;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 0;
+    }
   }
 
   &__img {
