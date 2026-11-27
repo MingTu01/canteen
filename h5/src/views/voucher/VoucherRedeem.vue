@@ -1,25 +1,65 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showFailToast, showSuccessToast } from 'vant'
+import { BrowserMultiFormatReader } from '@zxing/browser'
+import type { IScannerControls } from '@zxing/browser'
 import { getMyVoucherPermissions, redeemVoucher, verifyVoucher } from '@/api/voucher'
 import type { VoucherPermissions, VoucherPreview } from '@/api/voucher'
 import { isWechatBrowser, scanQrCode } from '@/utils/wechat'
 
 defineOptions({ name: 'VoucherRedeem' })
 
+interface ScanCard {
+  key: string
+  code: string
+  voucherNo: string
+  issuerName: string
+  peopleCount: number
+  expireAt: string
+  statusText: string
+  tone: 'ok' | 'bad'
+  mode: 'auto' | 'manual'
+  committed: boolean
+  detail: string
+}
+
+interface HistoryItem {
+  key: string
+  voucherNo: string
+  issuerName: string
+  peopleCount: number
+  statusText: string
+  tone: 'ok' | 'bad'
+  time: string
+}
+
+const AUTO_SECONDS = 3
+const FLOAT_EXTRA_MS = 2000 // 3 秒倒计时结束后再浮空 2 秒,合计 5 秒
+const SAME_CODE_MS = 5000
+const REDEEMED_IGNORE_MS = 30000
+
 const router = useRouter()
 const loading = ref(true)
 const perms = ref<VoucherPermissions | null>(null)
-const scanning = ref(false)
-const querying = ref(false)
-const redeeming = ref(false)
+const videoEl = ref<HTMLVideoElement | null>(null)
+const cameraError = ref('')
+const starting = ref(false)
+const processing = ref(false)
+const card = ref<ScanCard | null>(null)
+const countdown = ref(0)
+const history = ref<HistoryItem[]>([])
+const manualOpen = ref(false)
 const manualCode = ref('')
-const preview = ref<VoucherPreview | null>(null)
-const lastCode = ref('')
-const redeemed = ref(false)
 
 const wx = isWechatBrowser()
+const reader = new BrowserMultiFormatReader()
+let controls: IScannerControls | null = null
+let countdownTimer: number | null = null
+let hideTimer: number | null = null
+let lastScanCode = ''
+let lastScanAt = 0
+const recentRedeemed = new Map<string, number>()
 
 onMounted(async () => {
   try {
@@ -29,62 +69,246 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  if (perms.value?.canVerify) await startCamera()
 })
 
-async function doScan(): Promise<void> {
-  scanning.value = true
+onBeforeUnmount(() => {
+  stopCamera()
+  clearTimers()
+})
+
+async function startCamera(): Promise<void> {
+  if (!videoEl.value || starting.value) return
+  if (!navigator.mediaDevices?.getUserMedia) {
+    cameraError.value = '当前环境不支持网页摄像头（iPhone 微信常见），请使用微信扫一扫或手动输入券码'
+    return
+  }
+  starting.value = true
+  cameraError.value = ''
   try {
-    const code = await scanQrCode()
-    if (code) await query(code)
+    controls = await reader.decodeFromConstraints(
+      { video: { facingMode: { ideal: 'environment' } }, audio: false },
+      videoEl.value,
+      (result) => {
+        if (result) onDecoded(result.getText())
+      },
+    )
   } catch (err) {
-    showFailToast(err instanceof Error ? err.message : '扫码失败')
+    cameraError.value = explainCameraError(err)
   } finally {
-    scanning.value = false
+    starting.value = false
   }
 }
 
-async function queryManual(): Promise<void> {
+function stopCamera(): void {
+  try {
+    controls?.stop()
+  } catch {
+    /* ignore */
+  }
+  controls = null
+}
+
+function explainCameraError(err: unknown): string {
+  const name = (err as { name?: string } | null)?.name || ''
+  if (name === 'NotAllowedError') return '摄像头权限被拒绝，请在浏览器设置中允许访问摄像头'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return '未检测到可用摄像头'
+  if (name === 'NotSupportedError' || name === 'SecurityError') {
+    return '当前环境不支持网页摄像头（iPhone 微信常见），请使用微信扫一扫或手动输入券码'
+  }
+  return '摄像头不可用，请使用微信扫一扫或手动输入券码'
+}
+
+function isBlocked(): boolean {
+  if (processing.value) return true
+  if (card.value && card.value.mode === 'manual') return true
+  if (card.value && !card.value.committed) return true
+  return false
+}
+
+function onDecoded(raw: string): void {
+  const code = (raw || '').trim()
+  if (!code || isBlocked()) return
+  const now = Date.now()
+  const redeemedAt = recentRedeemed.get(code)
+  if (redeemedAt && now - redeemedAt < REDEEMED_IGNORE_MS) return
+  if (code === lastScanCode && now - lastScanAt < SAME_CODE_MS) return
+  lastScanCode = code
+  lastScanAt = now
+  void handleCode(code)
+}
+
+async function handleCode(code: string): Promise<void> {
+  processing.value = true
+  if (card.value?.committed) commitCardToHistory(card.value)
+  card.value = null
+  clearTimers()
+  try {
+    const p = await verifyVoucher(code)
+    if (p.canRedeem) {
+      card.value = {
+        key: `${code}-${Date.now()}`,
+        code,
+        voucherNo: p.voucherNo,
+        issuerName: p.issuerName,
+        peopleCount: p.peopleCount,
+        expireAt: p.expireAt,
+        statusText: '待核销',
+        tone: 'ok',
+        mode: 'auto',
+        committed: false,
+        detail: '',
+      }
+      startCountdown()
+    } else {
+      card.value = buildInvalidCard(code, p)
+    }
+  } catch {
+    card.value = {
+      key: `${code}-${Date.now()}`,
+      code,
+      voucherNo: code,
+      issuerName: '—',
+      peopleCount: 0,
+      expireAt: '',
+      statusText: '查询失败',
+      tone: 'bad',
+      mode: 'manual',
+      committed: true,
+      detail: '无法识别该券码，请核对后重试',
+    }
+  } finally {
+    if (!card.value || card.value.mode === 'manual') processing.value = false
+  }
+}
+
+function buildInvalidCard(code: string, p: VoucherPreview): ScanCard {
+  let detail = ''
+  if (p.redeemedByName) {
+    detail = `已被 ${p.redeemedByName} 于 ${fmt(p.redeemedAt)} 核销`
+  } else if (p.voidReason) {
+    detail = `作废原因：${p.voidReason}`
+  }
+  return {
+    key: `${code}-${Date.now()}`,
+    code,
+    voucherNo: p.voucherNo,
+    issuerName: p.issuerName,
+    peopleCount: p.peopleCount,
+    expireAt: p.expireAt,
+    statusText: p.statusText || '不可核销',
+    tone: 'bad',
+    mode: 'manual',
+    committed: true,
+    detail,
+  }
+}
+
+function startCountdown(): void {
+  countdown.value = AUTO_SECONDS
+  countdownTimer = window.setInterval(() => {
+    countdown.value -= 1
+    if (countdown.value <= 0) {
+      clearCountdown()
+      void doAutoRedeem()
+    }
+  }, 1000)
+}
+
+async function doAutoRedeem(): Promise<void> {
+  const current = card.value
+  if (!current || current.mode !== 'auto') return
+  try {
+    const r = await redeemVoucher(current.code)
+    current.voucherNo = r.voucherNo
+    current.statusText = '已核销'
+    current.tone = 'ok'
+    recentRedeemed.set(current.code, Date.now())
+    showSuccessToast('核销成功')
+  } catch {
+    current.statusText = '核销失败'
+    current.tone = 'bad'
+    current.mode = 'manual'
+    current.detail = '核销未完成，请确认后重试'
+    current.committed = true
+    processing.value = false
+    return
+  }
+  current.committed = true
+  processing.value = false
+  hideTimer = window.setTimeout(() => {
+    if (card.value && card.value.key === current.key) {
+      commitCardToHistory(current)
+      card.value = null
+    }
+  }, FLOAT_EXTRA_MS)
+}
+
+function closeCard(): void {
+  if (!card.value) return
+  const current = card.value
+  if (current.mode === 'manual' && current.tone === 'bad') {
+    recentRedeemed.set(current.code, Date.now() - REDEEMED_IGNORE_MS + SAME_CODE_MS)
+  }
+  commitCardToHistory(current)
+  card.value = null
+  clearTimers()
+  processing.value = false
+}
+
+function commitCardToHistory(c: ScanCard): void {
+  if (history.value.some((h) => h.key === c.key)) return
+  history.value.unshift({
+    key: c.key,
+    voucherNo: c.voucherNo,
+    issuerName: c.issuerName,
+    peopleCount: c.peopleCount,
+    statusText: c.statusText,
+    tone: c.tone,
+    time: nowTime(),
+  })
+  if (history.value.length > 50) history.value.length = 50
+}
+
+function clearCountdown(): void {
+  if (countdownTimer !== null) {
+    window.clearInterval(countdownTimer)
+    countdownTimer = null
+  }
+}
+
+function clearTimers(): void {
+  clearCountdown()
+  if (hideTimer !== null) {
+    window.clearTimeout(hideTimer)
+    hideTimer = null
+  }
+}
+
+async function doWxScan(): Promise<void> {
+  try {
+    const code = await scanQrCode()
+    if (code) await handleCode(code)
+  } catch (err) {
+    showFailToast(err instanceof Error ? err.message : '扫码失败')
+  }
+}
+
+async function submitManual(): Promise<void> {
   const code = manualCode.value.trim()
   if (!code) {
     showFailToast('请输入券码')
     return
   }
-  await query(code)
-}
-
-async function query(code: string): Promise<void> {
-  querying.value = true
-  redeemed.value = false
-  try {
-    preview.value = await verifyVoucher(code)
-    lastCode.value = code
-  } catch {
-    preview.value = null
-  } finally {
-    querying.value = false
-  }
-}
-
-async function confirmRedeem(): Promise<void> {
-  if (!preview.value?.canRedeem || !lastCode.value) return
-  redeeming.value = true
-  try {
-    const r = await redeemVoucher(lastCode.value)
-    preview.value = r
-    redeemed.value = true
-    showSuccessToast('核销成功')
-  } catch {
-    /* 拦截器已提示 */
-  } finally {
-    redeeming.value = false
-  }
-}
-
-function reset(): void {
-  preview.value = null
-  lastCode.value = ''
   manualCode.value = ''
-  redeemed.value = false
+  manualOpen.value = false
+  await handleCode(code)
+}
+
+function nowTime(): string {
+  const d = new Date()
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
 function fmt(t?: string): string {
@@ -98,66 +322,121 @@ function fmt(t?: string): string {
 
     <div v-if="loading" class="center-tip">加载中…</div>
 
-    <div v-else-if="perms?.canVerify" class="body">
-      <div class="scan-card">
-        <van-button
-          v-if="wx"
-          type="primary"
-          block
-          round
-          icon="scan"
-          :loading="scanning"
-          @click="doScan"
-        >
-          扫一扫核销
-        </van-button>
-        <p class="scan-card__hint">
-          {{ wx ? '扫描客户出示的餐券二维码' : '当前非微信环境,请手动输入券码核销' }}
-        </p>
-      </div>
-
-      <div class="manual">
-        <van-field
-          v-model="manualCode"
-          label="券码"
-          placeholder="手动输入客户券码"
-          clearable
-          @keyup.enter="queryManual"
-        />
-        <van-button type="default" block round :loading="querying" @click="queryManual">查询</van-button>
-      </div>
-
-      <div v-if="preview" class="preview card">
-        <div class="preview__head">
-          <span class="preview__no">{{ preview.voucherNo }}</span>
-          <span class="preview__status" :class="{ 'preview__status--ok': preview.canRedeem }">
-            {{ preview.statusText }}
-          </span>
+    <div v-else-if="perms?.canVerify" class="redeem">
+      <!-- 上方:扫码历史 -->
+      <section class="history">
+        <div class="history__head">
+          <span>扫码记录</span>
+          <span class="history__count">{{ history.length }} 条</span>
         </div>
-        <van-cell title="派发人" :value="preview.issuerName || '—'" />
-        <van-cell title="用餐人数" :value="`${preview.peopleCount} 人`" />
-        <van-cell title="有效期至" :value="fmt(preview.expireAt)" />
-        <van-cell v-if="preview.redeemedByName" title="核销人" :value="preview.redeemedByName" />
-        <van-cell v-if="preview.redeemedAt" title="核销时间" :value="fmt(preview.redeemedAt)" />
+        <div v-if="!history.length" class="history__empty">
+          暂无记录，将餐券二维码对准下方摄像头
+        </div>
+        <div v-else class="history__list">
+          <div v-for="h in history" :key="h.key" class="history__item">
+            <div class="hi__main">
+              <span class="hi__no">{{ h.voucherNo }}</span>
+              <span class="hi__badge" :class="h.tone === 'ok' ? 'is-ok' : 'is-bad'">
+                {{ h.statusText }}
+              </span>
+            </div>
+            <div class="hi__sub">
+              <span>{{ h.issuerName }} · {{ h.peopleCount }} 人</span>
+              <span>{{ h.time }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
 
-        <div class="preview__actions">
-          <van-button
-            v-if="preview.canRedeem && !redeemed"
-            type="primary"
-            block
-            round
-            :loading="redeeming"
-            @click="confirmRedeem"
-          >
-            确认核销({{ preview.peopleCount }} 人)
+      <!-- 下方:摄像头 -->
+      <section class="scanner">
+        <video ref="videoEl" class="scanner__video" autoplay muted playsinline />
+
+        <template v-if="!cameraError">
+          <div class="scanner__frame">
+            <div class="scanner__line" />
+          </div>
+          <div class="scanner__hint">
+            {{ card ? '正在处理，请稍候…' : '将餐券二维码放入框内，自动识别' }}
+          </div>
+          <button class="scanner__manual-btn" type="button" @click="manualOpen = true">
+            手输券码
+          </button>
+        </template>
+
+        <!-- 相机不可用降级 -->
+        <div v-else class="fallback">
+          <p class="fallback__title">摄像头不可用</p>
+          <p class="fallback__msg">{{ cameraError }}</p>
+          <van-button v-if="wx" type="success" block round icon="scan" @click="doWxScan">
+            微信扫一扫
           </van-button>
-          <van-button v-else-if="redeemed" type="success" block round disabled>已核销</van-button>
-          <van-button plain block round @click="reset">继续核销</van-button>
+          <van-field
+            v-model="manualCode"
+            class="fallback__field"
+            placeholder="或手动输入券码"
+            clearable
+            @keyup.enter="submitManual"
+          />
+          <van-button type="primary" block round @click="submitManual">查询核销</van-button>
+          <van-button plain block round :loading="starting" @click="startCamera">重试相机</van-button>
         </div>
-      </div>
+
+        <!-- 浮空卡片 -->
+        <transition name="float">
+          <div v-if="card" class="float-card" :class="card.tone === 'ok' ? 'is-ok' : 'is-bad'">
+            <div class="fc__head">
+              <span class="fc__no">{{ card.voucherNo }}</span>
+              <span class="fc__status">{{ card.statusText }}</span>
+            </div>
+            <div class="fc__rows">
+              <span>派发人：{{ card.issuerName }}</span>
+              <span>人数：{{ card.peopleCount }} 人</span>
+              <span>有效期至：{{ fmt(card.expireAt) }}</span>
+            </div>
+            <p v-if="card.detail" class="fc__detail">{{ card.detail }}</p>
+
+            <template v-if="card.mode === 'auto'">
+              <div class="fc__countdown">
+                <span>{{ countdown }} 秒后自动核销</span>
+                <span class="fc__countdown-hint">期间不响应下一次扫码</span>
+              </div>
+              <div class="fc__bar">
+                <div
+                  class="fc__bar-inner"
+                  :style="{ width: `${(countdown / AUTO_SECONDS) * 100}%` }"
+                />
+              </div>
+            </template>
+
+            <van-button
+              v-if="card.mode === 'manual'"
+              type="primary"
+              block
+              round
+              class="fc__confirm"
+              @click="closeCard"
+            >
+              知道了
+            </van-button>
+          </div>
+        </transition>
+      </section>
     </div>
 
     <van-empty v-else description="暂无餐券核销权限" />
+
+    <van-dialog
+      v-model:show="manualOpen"
+      title="手动输入券码"
+      show-cancel-button
+      confirm-button-text="查询核销"
+      @confirm="submitManual"
+    >
+      <div class="manual-dialog">
+        <van-field v-model="manualCode" placeholder="请输入客户券码" clearable autofocus />
+      </div>
+    </van-dialog>
   </div>
 </template>
 
@@ -165,11 +444,8 @@ function fmt(t?: string): string {
 .voucher-redeem {
   min-height: 100vh;
   background: #f5f6f8;
-  padding-bottom: 24px;
-}
-
-.body {
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
 }
 
 .center-tip {
@@ -179,68 +455,309 @@ function fmt(t?: string): string {
   font-size: 14px;
 }
 
-.scan-card {
-  background: #fff;
-  border-radius: 14px;
-  padding: 18px 16px 10px;
-  margin-bottom: 14px;
+.redeem {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 
-  &__hint {
-    margin: 10px 0 4px;
+.history {
+  flex: 0 0 auto;
+  max-height: 40vh;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 6px;
+
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: #323233;
+    padding: 2px 2px 8px;
+  }
+
+  &__count {
+    font-weight: 400;
+    color: #969799;
+  }
+
+  &__empty {
+    padding: 18px 8px;
     text-align: center;
+    color: #c8c9cc;
     font-size: 12px;
+  }
+
+  &__list {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__item {
+    background: #fff;
+    border-radius: 10px;
+    padding: 8px 12px;
+  }
+}
+
+.hi {
+  &__main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__no {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2329;
+    letter-spacing: 0.3px;
+  }
+
+  &__badge {
+    font-size: 11px;
+    padding: 1px 8px;
+    border-radius: 999px;
+
+    &.is-ok {
+      background: #e8f7ee;
+      color: #07c160;
+    }
+
+    &.is-bad {
+      background: #fdecec;
+      color: #ee0a24;
+    }
+  }
+
+  &__sub {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    font-size: 11px;
     color: #969799;
   }
 }
 
-.manual {
-  background: #fff;
-  border-radius: 14px;
-  padding: 8px 16px 16px;
-  margin-bottom: 14px;
-}
-
-.card {
-  background: #fff;
-  border-radius: 14px;
+.scanner {
+  position: relative;
+  flex: 1;
+  min-height: 46vh;
+  background: #000;
   overflow: hidden;
+
+  &__video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &__frame {
+    position: absolute;
+    top: 46%;
+    left: 50%;
+    width: 62vw;
+    max-width: 260px;
+    aspect-ratio: 1 / 1;
+    transform: translate(-50%, -50%);
+    border: 2px solid #07c160;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+  }
+
+  &__line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, rgba(7, 193, 96, 0), #07c160, rgba(7, 193, 96, 0));
+    box-shadow: 0 0 8px rgba(7, 193, 96, 0.9);
+    animation: scanline 2.4s linear infinite;
+  }
+
+  &__hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    text-align: center;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  &__manual-btn {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
 }
 
-.preview {
-  padding-top: 6px;
+@keyframes scanline {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: calc(100% - 2px);
+    opacity: 0;
+  }
+}
 
+.fallback {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.86);
+  padding: 40px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #fff;
+
+  &__title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  &__msg {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.75);
+    line-height: 1.6;
+  }
+
+  &__field {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    overflow: hidden;
+    color: #fff;
+  }
+}
+
+.float-card {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+  border-top: 4px solid #07c160;
+
+  &.is-bad {
+    border-top-color: #ee0a24;
+  }
+}
+
+.fc {
   &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 16px 8px;
   }
 
   &__no {
     font-size: 15px;
     font-weight: 700;
     color: #1f2329;
-    letter-spacing: 0.5px;
   }
 
   &__status {
     font-size: 12px;
     padding: 2px 10px;
     border-radius: 999px;
-    background: #fdecec;
-    color: #ee0a24;
-
-    &--ok {
-      background: #e8f7ee;
-      color: #07c160;
-    }
+    background: #e8f7ee;
+    color: #07c160;
   }
 
-  &__actions {
+  &__rows {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 13px;
+    color: #646566;
   }
+
+  &__detail {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: #ee0a24;
+  }
+
+  &__countdown {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #07c160;
+  }
+
+  &__countdown-hint {
+    font-size: 11px;
+    font-weight: 400;
+    color: #969799;
+  }
+
+  &__bar {
+    margin-top: 6px;
+    height: 4px;
+    background: #ebedf0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  &__bar-inner {
+    height: 100%;
+    background: #07c160;
+    transition: width 1s linear;
+  }
+
+  &__confirm {
+    margin-top: 12px;
+  }
+}
+
+.float-card.is-bad .fc__status {
+  background: #fdecec;
+  color: #ee0a24;
+}
+
+.manual-dialog {
+  padding: 16px;
+}
+
+.float-enter-active,
+.float-leave-active {
+  transition: all 0.22s ease;
+}
+
+.float-enter-from,
+.float-leave-to {
+  opacity: 0;
+  transform: translateY(14px);
 }
 </style>

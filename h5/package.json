@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@vant/use": "^1.6.0",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "axios": "^1.7.9",
     "lucide-vue-next": "^0.468.0",
     "misans": "^4.1.0",
