@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS employee (
     wx_openid VARCHAR(64),
     password_updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     must_change_password INT DEFAULT 0,
+    session_generation INT DEFAULT 0,
     is_deleted INT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -566,3 +567,52 @@ INSERT INTO sys_config (config_key, config_value, description) VALUES
 -- 登录限流配置(内网放宽:失败 10 次锁定 5 分钟)
 ('login_rate_limit_max_fail', '10', '登录失败次数上限'),
 ('login_rate_limit_lock_minutes', '5', '账号锁定分钟数');
+
+-- ==================== 餐券(客户用餐资格派发) dev 测试表 ====================
+CREATE TABLE IF NOT EXISTS meal_voucher (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    store_id BIGINT NOT NULL,
+    voucher_no VARCHAR(32) NOT NULL,
+    issuer_id BIGINT NOT NULL,
+    issuer_name VARCHAR(50),
+    people_count INT DEFAULT 1,
+    status INT DEFAULT 0,
+    expire_at TIMESTAMP NOT NULL,
+    redeemed_by_id BIGINT,
+    redeemed_by_name VARCHAR(50),
+    redeemed_at TIMESTAMP,
+    voided_by_id BIGINT,
+    voided_at TIMESTAMP,
+    void_reason VARCHAR(255),
+    remark VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    is_deleted INT DEFAULT 0,
+    CONSTRAINT uk_meal_voucher_no UNIQUE (voucher_no)
+);
+CREATE INDEX IF NOT EXISTS idx_meal_voucher_store ON meal_voucher(store_id);
+CREATE INDEX IF NOT EXISTS idx_meal_voucher_issuer ON meal_voucher(issuer_id);
+CREATE INDEX IF NOT EXISTS idx_meal_voucher_status ON meal_voucher(store_id, status);
+
+CREATE TABLE IF NOT EXISTS meal_voucher_staff (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    store_id BIGINT NOT NULL,
+    employee_id BIGINT NOT NULL,
+    permission_type INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_mv_staff UNIQUE (store_id, employee_id, permission_type)
+);
+CREATE INDEX IF NOT EXISTS idx_mv_staff_store ON meal_voucher_staff(store_id, permission_type);
+
+INSERT INTO sys_config (config_key, config_value, description) VALUES
+('voucher_enabled', 'true', '是否启用客户用餐资格派发(餐券)'),
+('voucher_max_people', '10', '单张餐券可选人数上限'),
+('voucher_default_valid_days', '7', '餐券默认有效天数'),
+('voucher_template_image_url', '', '餐券背景图URL'),
+('voucher_qr_x', '0.34', '二维码左上角X坐标(占背景图宽度比例)'),
+('voucher_qr_y', '0.42', '二维码左上角Y坐标(占背景图高度比例)'),
+('voucher_qr_size', '0.32', '二维码边长(占背景图宽度比例)');
+
+-- dev 测试用默认权限: 张明(1) 派发+核销, 李娜(2) 派发, 王磊(3) 核销 (门店1)
+INSERT INTO meal_voucher_staff (store_id, employee_id, permission_type) VALUES
+(1, 1, 1), (1, 1, 2), (1, 2, 1), (1, 3, 2);

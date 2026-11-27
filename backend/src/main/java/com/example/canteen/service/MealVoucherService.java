@@ -452,14 +452,14 @@ public class MealVoucherService {
     /** 按员工统计派发/核销 */
     public List<Map<String, Object>> adminStats(Long storeId, LocalDate startDate, LocalDate endDate) {
         StringBuilder sql = new StringBuilder(
-                "SELECT issuer_id AS issuerId, MAX(issuer_name) AS issuerName, " +
-                "COUNT(*) AS issueCount, " +
-                "COALESCE(SUM(people_count),0) AS issuePeople, " +
-                "SUM(CASE WHEN status=1 THEN 1 ELSE 0 END) AS redeemCount, " +
-                "COALESCE(SUM(CASE WHEN status=1 THEN people_count ELSE 0 END),0) AS redeemPeople, " +
-                "SUM(CASE WHEN status=0 AND expire_at > NOW() THEN 1 ELSE 0 END) AS validCount, " +
-                "SUM(CASE WHEN status=0 AND expire_at <= NOW() THEN 1 ELSE 0 END) AS expiredCount, " +
-                "SUM(CASE WHEN status=2 THEN 1 ELSE 0 END) AS voidCount " +
+                "SELECT issuer_id, MAX(issuer_name) AS issuer_name, " +
+                "COUNT(*) AS issue_count, " +
+                "COALESCE(SUM(people_count),0) AS issue_people, " +
+                "SUM(CASE WHEN status=1 THEN 1 ELSE 0 END) AS redeem_count, " +
+                "COALESCE(SUM(CASE WHEN status=1 THEN people_count ELSE 0 END),0) AS redeem_people, " +
+                "SUM(CASE WHEN status=0 AND expire_at > NOW() THEN 1 ELSE 0 END) AS valid_count, " +
+                "SUM(CASE WHEN status=0 AND expire_at <= NOW() THEN 1 ELSE 0 END) AS expired_count, " +
+                "SUM(CASE WHEN status=2 THEN 1 ELSE 0 END) AS void_count " +
                 "FROM meal_voucher WHERE store_id = ? AND is_deleted = 0 ");
         List<Object> args = new ArrayList<>();
         args.add(storeId);
@@ -471,8 +471,20 @@ public class MealVoucherService {
             sql.append("AND created_at < ? ");
             args.add(endDate.plusDays(1).atStartOfDay());
         }
-        sql.append("GROUP BY issuer_id ORDER BY issueCount DESC, issuer_id ASC");
-        return jdbcTemplate.queryForList(sql.toString(), args.toArray());
+        sql.append("GROUP BY issuer_id ORDER BY issue_count DESC, issuer_id ASC");
+        return jdbcTemplate.query(sql.toString(), (rs, rowNum) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("issuerId", rs.getLong("issuer_id"));
+            m.put("issuerName", rs.getString("issuer_name"));
+            m.put("issueCount", rs.getLong("issue_count"));
+            m.put("issuePeople", rs.getLong("issue_people"));
+            m.put("redeemCount", rs.getLong("redeem_count"));
+            m.put("redeemPeople", rs.getLong("redeem_people"));
+            m.put("validCount", rs.getLong("valid_count"));
+            m.put("expiredCount", rs.getLong("expired_count"));
+            m.put("voidCount", rs.getLong("void_count"));
+            return m;
+        }, args.toArray());
     }
 
     /** 导出派发/核销记录 CSV(UTF-8 BOM) */
