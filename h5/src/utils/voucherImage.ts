@@ -20,6 +20,8 @@ export interface ComposeOptions {
   qrLogoUrl?: string
   voucherNo?: string
   peopleCount?: number
+  codeBgColor?: string
+  codeTextColor?: string
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>()
@@ -65,54 +67,78 @@ export async function composeVoucherImage(opts: ComposeOptions): Promise<string>
   if (!ctx) throw new Error('画布初始化失败')
   ctx.drawImage(img, 0, 0, W, H)
 
+  const qrLeft = Math.round(opts.qrX * W)
   const qrPx = Math.max(40, Math.round(opts.qrSize * W))
   const qrCanvas = await renderQr(opts, qrPx)
   const qrTop = Math.round(opts.qrY * H)
-  ctx.drawImage(qrCanvas, Math.round(opts.qrX * W), qrTop, qrPx, qrPx)
+  ctx.drawImage(qrCanvas, qrLeft, qrTop, qrPx, qrPx)
 
-  // 在二维码下方(空间不足则上方)绘制券码,方便客户/核销员手动输入
+  // 券码文字与后台预览保持一致:与二维码同宽、紧贴二维码下方(空间不足则上方)
   if (opts.voucherNo) {
-    drawCodeBadge(ctx, W, H, qrTop, qrPx, opts.voucherNo, opts.peopleCount || 1)
+    drawCodeBadge(
+      ctx,
+      H,
+      qrLeft,
+      qrTop,
+      qrPx,
+      opts.voucherNo,
+      opts.peopleCount || 1,
+      opts.codeBgColor || 'transparent',
+      opts.codeTextColor || '#1F2329',
+    )
   }
   return canvas.toDataURL('image/png')
 }
 
 function drawCodeBadge(
   ctx: CanvasRenderingContext2D,
-  W: number,
   H: number,
+  qrLeft: number,
   qrTop: number,
   qrPx: number,
   voucherNo: string,
   peopleCount: number,
+  bgColor: string,
+  textColor: string,
 ): void {
-  const fs = Math.max(14, Math.round(W * 0.032))
-  const text = `${voucherNo} · ${peopleCount} 人`
-  ctx.font = `600 ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
-  const tw = ctx.measureText(text).width
-  const padX = Math.round(fs * 0.8)
-  const padY = Math.round(fs * 0.5)
-  const boxW = Math.min(W - 24, tw + padX * 2)
-  const boxH = fs + padY * 2
-  const bx = Math.round((W - boxW) / 2)
-  const gap = Math.round(fs * 0.6)
-  let by = qrTop + qrPx + gap
-  if (by + boxH > H - 12) by = qrTop - boxH - gap
-  by = Math.max(12, Math.min(H - boxH - 12, by))
+  const fs = Math.max(10, Math.round(qrPx * 0.085))
+  const fs2 = Math.round(fs * 0.82)
+  const padX = Math.round(fs * 0.45)
+  const padY = Math.round(fs * 0.35)
+  const gapLine = Math.round(fs * 0.15)
+  const line1H = Math.round(fs * 1.25)
+  const line2H = Math.round(fs2 * 1.25)
+  const blockH = padY * 2 + line1H + gapLine + line2H
+  const gapQr = Math.round(qrPx * 0.06)
+
+  let top = qrTop + qrPx + gapQr
+  if (top + blockH > H - 4) top = qrTop - gapQr - blockH
+  top = Math.max(4, Math.min(H - blockH - 4, top))
+
+  const boxW = qrPx
+  const cx = qrLeft + boxW / 2
 
   ctx.save()
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.16)'
-  ctx.shadowBlur = Math.round(fs * 0.5)
-  ctx.shadowOffsetY = Math.round(fs * 0.12)
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)'
-  roundRect(ctx, bx, by, boxW, boxH, boxH / 2)
-  ctx.fill()
-  ctx.restore()
-
-  ctx.fillStyle = '#1F2329'
+  if (bgColor && bgColor !== 'transparent') {
+    ctx.fillStyle = bgColor
+    roundRect(ctx, qrLeft, top, boxW, blockH, Math.min(12, Math.round(fs * 0.5)))
+    ctx.fill()
+  }
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(text, bx + boxW / 2, by + boxH / 2 + 1)
+  ctx.fillStyle = textColor
+  ctx.font = `700 ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
+  ctx.fillText(`${peopleCount} 人用餐`, cx, top + padY + line1H / 2)
+  ctx.globalAlpha = 0.7
+  ctx.font = `500 ${fs2}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
+  const codeLabel = `券码 ${voucherNo}`
+  // 文字过长时按可用宽度收缩,避免溢出背景图
+  const maxW = boxW - padX * 2
+  if (maxW > 0 && ctx.measureText(codeLabel).width > maxW) {
+    ctx.font = `500 ${Math.max(8, Math.floor(fs2 * (maxW / ctx.measureText(codeLabel).width)))}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
+  }
+  ctx.fillText(codeLabel, cx, top + padY + line1H + gapLine + line2H / 2)
+  ctx.restore()
 }
 
 function roundRect(
@@ -166,13 +192,13 @@ async function renderQr(opts: ComposeOptions, size: number): Promise<HTMLCanvasE
     bmp.close()
     return c
   } catch {
-    // 降级:纯色方点二维码
+    // 降级:纯色方点二维码(不支持透明底色,降级为白色)
     const c = document.createElement('canvas')
     await QRCode.toCanvas(c, opts.payload, {
       width: size,
       margin: 1,
       errorCorrectionLevel: 'M',
-      color: { dark, light },
+      color: { dark, light: light === 'transparent' ? '#FFFFFF' : light },
     })
     return c
   }

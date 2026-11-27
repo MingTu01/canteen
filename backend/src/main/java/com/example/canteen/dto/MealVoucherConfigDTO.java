@@ -27,4 +27,8 @@ public class MealVoucherConfigDTO {
     private String qrLightColor;
     /** 二维码居中 LOGO 图片 URL */
     private String qrLogoUrl;
+    /** 券码文字底色(支持 transparent 或 #RRGGBB) */
+    private String codeBgColor;
+    /** 券码文字颜色(#RRGGBB) */
+    private String codeTextColor;
 }

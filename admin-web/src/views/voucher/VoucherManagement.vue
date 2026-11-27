@@ -49,6 +49,8 @@ const config = reactive<VoucherConfig>({
   qrDarkColor: '#1F2329',
   qrLightColor: '#FFFFFF',
   qrLogoUrl: '',
+  codeBgColor: 'transparent',
+  codeTextColor: '#1F2329',
 })
 const configLoading = ref(false)
 const savingConfig = ref(false)
@@ -120,20 +122,60 @@ const samplePeople = 3
 const sampleCode = 'V202611270000000001'
 const PREVIEW_QR_DATA = `${sampleCode}ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdef`
 
+/** 底色透明开关(二维码 / 券码文字 各自独立) */
+const qrBgTransparent = computed({
+  get: () => config.qrLightColor === 'transparent',
+  set: (v: boolean) => {
+    config.qrLightColor = v ? 'transparent' : '#FFFFFF'
+  },
+})
+const codeBgTransparent = computed({
+  get: () => config.codeBgColor === 'transparent',
+  set: (v: boolean) => {
+    config.codeBgColor = v ? 'transparent' : '#FFFFFF'
+  },
+})
+
+/** 色板拖动时即时生效(Element 默认要等面板确认) */
+const onActiveColor = (key: 'qrDarkColor' | 'qrLightColor' | 'codeBgColor' | 'codeTextColor') => {
+  return (c: string | null) => {
+    if (c) config[key] = c
+  }
+}
+
+/** 透明时色板显示白色占位,避免把 transparent 传给色板 */
+const qrLightPicker = computed({
+  get: () => (qrBgTransparent.value ? '#FFFFFF' : config.qrLightColor),
+  set: (v: string | null) => {
+    if (v) config.qrLightColor = v
+  },
+})
+const codeBgPicker = computed({
+  get: () => (codeBgTransparent.value ? '#FFFFFF' : config.codeBgColor),
+  set: (v: string | null) => {
+    if (v) config.codeBgColor = v
+  },
+})
+
 const sampleStyle = computed(() => {
   const boxW = config.qrSize * QR_PREVIEW_W
-  const gap = Math.round(boxW * 0.05)
-  const fs = Math.max(8, Math.round(boxW * 0.055))
+  const fs = Math.max(8, Math.round(boxW * 0.085))
   const blockH = Math.round(fs * 3.1)
+  const gap = Math.round(boxW * 0.06)
   const top = config.qrY * previewH.value + boxW + gap
   const above = top + blockH > previewH.value
+  const transparent = config.codeBgColor === 'transparent'
   return {
     left: `${config.qrX * QR_PREVIEW_W}px`,
     width: `${boxW}px`,
     top: `${above ? Math.max(0, config.qrY * previewH.value - blockH - gap) : top}px`,
     fontSize: `${fs}px`,
+    padding: `${Math.round(fs * 0.35)}px ${Math.round(fs * 0.45)}px`,
+    background: transparent ? 'transparent' : config.codeBgColor,
+    boxShadow: transparent ? 'none' : '0 2px 8px rgba(0, 0, 0, 0.12)',
   }
 })
+const sampleTextColor = computed(() => config.codeTextColor || '#1F2329')
 
 function dotType(style: string): string {
   if (style === 'square') return 'square'
@@ -499,8 +541,8 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                     class="qr-editor__sample"
                     :style="sampleStyle"
                   >
-                    <strong>{{ samplePeople }} 人用餐</strong>
-                    <span>券码 {{ sampleCode }}</span>
+                    <strong :style="{ color: sampleTextColor }">{{ samplePeople }} 人用餐</strong>
+                    <span :style="{ color: sampleTextColor }">券码 {{ sampleCode }}</span>
                   </div>
                 </div>
                 <div class="qr-editor__controls">
@@ -530,12 +572,18 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                       </ElSelect>
                     </ElFormItem>
                     <ElFormItem label="前景色">
-                      <ElColorPicker v-model="config.qrDarkColor" />
+                      <ElColorPicker v-model="config.qrDarkColor" @active-change="onActiveColor('qrDarkColor')" />
                       <span class="hint">二维码点/角标的颜色</span>
                     </ElFormItem>
                     <ElFormItem label="底色">
-                      <ElColorPicker v-model="config.qrLightColor" />
-                      <span class="hint">建议白色,保证识别率</span>
+                      <ElSwitch v-model="qrBgTransparent" />
+                      <span class="hint" style="margin-right: 12px">透明</span>
+                      <ElColorPicker
+                        v-model="qrLightPicker"
+                        :disabled="qrBgTransparent"
+                        @active-change="onActiveColor('qrLightColor')"
+                      />
+                      <span class="hint">透明时二维码直接叠在背景图上</span>
                     </ElFormItem>
                     <ElFormItem label="居中 LOGO">
                       <ImageUploader
@@ -549,6 +597,30 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                   </ElForm>
                 </div>
               </div>
+            </div>
+
+            <div class="panel">
+              <h3 class="panel__title">券码文字（独立设置）</h3>
+              <ElForm label-width="96px" label-position="left">
+                <ElFormItem label="透明背景">
+                  <ElSwitch v-model="codeBgTransparent" />
+                  <span class="hint">默认透明,直接透出背景图</span>
+                </ElFormItem>
+                <ElFormItem label="文字底色">
+                  <ElColorPicker
+                    v-model="codeBgPicker"
+                    :disabled="codeBgTransparent"
+                    @active-change="onActiveColor('codeBgColor')"
+                  />
+                </ElFormItem>
+                <ElFormItem label="文字颜色">
+                  <ElColorPicker
+                    v-model="config.codeTextColor"
+                    @active-change="onActiveColor('codeTextColor')"
+                  />
+                </ElFormItem>
+                <p class="hint">只影响「X 人用餐 / 券码」文字,与二维码样式分开配置。</p>
+              </ElForm>
             </div>
           </div>
 
@@ -851,7 +923,6 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   height: 100%;
   display: block;
   object-fit: contain;
-  background: #fff;
   border-radius: 2px;
   pointer-events: none;
 }
@@ -862,23 +933,19 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  padding: 4px 6px;
-  background: #fff;
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
   text-align: center;
   color: #1f2329;
   pointer-events: none;
   line-height: 1.3;
 
   strong {
-    color: #07c160;
     font-weight: 700;
   }
 
   span {
-    color: #86909c;
     font-size: 0.82em;
+    opacity: 0.7;
     word-break: break-all;
   }
 }

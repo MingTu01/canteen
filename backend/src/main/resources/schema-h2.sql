@@ -618,14 +618,16 @@ INSERT INTO sys_config (config_key, config_value, description) VALUES
 ('voucher_enabled', 'true', '是否启用客户用餐资格派发(餐券)'),
 ('voucher_max_people', '10', '单张餐券可选人数上限'),
 ('voucher_default_valid_days', '7', '餐券默认有效天数'),
-('voucher_template_image_url', '', '餐券背景图URL'),
+('voucher_template_image_url', '/uploads/voucher-bg.jpg', '餐券背景图URL'),
 ('voucher_qr_x', '0.34', '二维码左上角X坐标(占背景图宽度比例)'),
 ('voucher_qr_y', '0.42', '二维码左上角Y坐标(占背景图高度比例)'),
 ('voucher_qr_size', '0.32', '二维码边长(占背景图宽度比例)'),
 ('voucher_qr_style', 'rounded', '二维码点样式'),
 ('voucher_qr_dark_color', '#1F2329', '二维码前景色'),
 ('voucher_qr_light_color', '#FFFFFF', '二维码底色'),
-('voucher_qr_logo_url', '', '二维码居中LOGO图片URL');
+('voucher_qr_logo_url', '', '二维码居中LOGO图片URL'),
+('voucher_code_bg_color', 'transparent', '券码文字底色(支持 transparent)'),
+('voucher_code_text_color', '#1F2329', '券码文字颜色');
 
 -- dev 测试用默认权限: 张明(1) 派发+核销, 李娜(2) 派发, 王磊(3) 核销 (门店1)
 INSERT INTO meal_voucher_staff (store_id, employee_id, permission_type) VALUES

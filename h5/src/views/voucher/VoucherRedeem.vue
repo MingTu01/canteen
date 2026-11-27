@@ -384,11 +384,13 @@ function fmt(t?: string): string {
         <video ref="videoEl" class="scanner__video" autoplay muted playsinline />
 
         <template v-if="cameraStarted && !cameraError">
-          <div class="scanner__frame">
-            <div class="scanner__line" />
-          </div>
-          <div class="scanner__hint">
-            {{ card ? '正在处理，请稍候…' : '将餐券二维码放入框内，自动识别' }}
+          <div class="scanner__overlay">
+            <div class="scanner__frame">
+              <div class="scanner__line" />
+            </div>
+            <p class="scanner__hint">
+              {{ card ? '正在处理，请稍候…' : '将餐券二维码放入框内，自动识别' }}
+            </p>
           </div>
           <button class="scanner__manual-btn" type="button" @click="manualOpen = true">
             手输券码
@@ -497,7 +499,8 @@ function fmt(t?: string): string {
 
 <style scoped lang="scss">
 .voucher-redeem {
-  min-height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: #f5f6f8;
   display: flex;
   flex-direction: column;
@@ -518,11 +521,12 @@ function fmt(t?: string): string {
 }
 
 .history {
-  flex: 0 0 auto;
-  max-height: 40vh;
+  flex: 4 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 10px 12px 6px;
+  overflow: hidden;
 
   &__head {
     display: flex;
@@ -547,6 +551,8 @@ function fmt(t?: string): string {
   }
 
   &__list {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     display: flex;
@@ -602,12 +608,14 @@ function fmt(t?: string): string {
 
 .scanner {
   position: relative;
-  flex: 1;
-  min-height: 46vh;
+  flex: 6 1 0;
+  min-height: 0;
   background: #000;
   overflow: hidden;
 
   &__video {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;
@@ -641,18 +649,26 @@ function fmt(t?: string): string {
     margin: 0 0 4px;
   }
 
-  &__frame {
+  &__overlay {
     position: absolute;
-    top: 46%;
-    left: 50%;
-    width: 62vw;
-    max-width: 260px;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    pointer-events: none;
+  }
+
+  &__frame {
+    position: relative;
+    width: 56vw;
+    max-width: 200px;
     aspect-ratio: 1 / 1;
-    transform: translate(-50%, -50%);
     border: 2px solid #07c160;
     border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
   }
 
   &__line {
@@ -666,13 +682,13 @@ function fmt(t?: string): string {
   }
 
   &__hint {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 14px;
+    margin: 0;
+    padding: 0 20px;
     text-align: center;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.9);
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
   }
 
   &__manual-btn {

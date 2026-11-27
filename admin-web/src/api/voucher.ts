@@ -14,6 +14,8 @@ export interface VoucherConfig {
   qrDarkColor: string
   qrLightColor: string
   qrLogoUrl: string
+  codeBgColor: string
+  codeTextColor: string
 }
 
 /** 派发/核销人员权限 */

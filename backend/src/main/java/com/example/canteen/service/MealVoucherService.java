@@ -66,6 +66,8 @@ public class MealVoucherService {
     private static final String KEY_QR_DARK = "voucher_qr_dark_color";
     private static final String KEY_QR_LIGHT = "voucher_qr_light_color";
     private static final String KEY_QR_LOGO = "voucher_qr_logo_url";
+    private static final String KEY_CODE_BG = "voucher_code_bg_color";
+    private static final String KEY_CODE_TEXT = "voucher_code_text_color";
 
     private static final String DEF_ENABLED = "true";
     private static final String DEF_MAX_PEOPLE = "10";
@@ -78,6 +80,8 @@ public class MealVoucherService {
     private static final String DEF_QR_DARK = "#1F2329";
     private static final String DEF_QR_LIGHT = "#FFFFFF";
     private static final String DEF_QR_LOGO = "";
+    private static final String DEF_CODE_BG = "transparent";
+    private static final String DEF_CODE_TEXT = "#1F2329";
 
     private final MealVoucherMapper voucherMapper;
     private final MealVoucherStaffMapper staffMapper;
@@ -117,6 +121,8 @@ public class MealVoucherService {
         map.put("qrDarkColor", readConfig(storeId, KEY_QR_DARK, DEF_QR_DARK));
         map.put("qrLightColor", readConfig(storeId, KEY_QR_LIGHT, DEF_QR_LIGHT));
         map.put("qrLogoUrl", readConfig(storeId, KEY_QR_LOGO, DEF_QR_LOGO));
+        map.put("codeBgColor", readConfig(storeId, KEY_CODE_BG, DEF_CODE_BG));
+        map.put("codeTextColor", readConfig(storeId, KEY_CODE_TEXT, DEF_CODE_TEXT));
         return map;
     }
 
@@ -163,10 +169,17 @@ public class MealVoucherService {
         if (dto.getQrLogoUrl() != null) {
             upsertStoreConfig(storeId, KEY_QR_LOGO, dto.getQrLogoUrl().trim());
         }
+        if (dto.getCodeBgColor() != null) {
+            upsertStoreConfig(storeId, KEY_CODE_BG, normalizeColor(dto.getCodeBgColor(), DEF_CODE_BG));
+        }
+        if (dto.getCodeTextColor() != null) {
+            upsertStoreConfig(storeId, KEY_CODE_TEXT, normalizeColor(dto.getCodeTextColor(), DEF_CODE_TEXT));
+        }
     }
 
     private String normalizeColor(String raw, String fallback) {
         String v = raw == null ? "" : raw.trim();
+        if ("transparent".equalsIgnoreCase(v)) return "transparent";
         if (v.matches("^#[0-9a-fA-F]{6}$")) return v.toUpperCase();
         if (v.matches("^#[0-9a-fA-F]{3}$")) return v.toUpperCase();
         return fallback;
@@ -363,6 +376,8 @@ public class MealVoucherService {
         result.put("qrDarkColor", cfg.get("qrDarkColor"));
         result.put("qrLightColor", cfg.get("qrLightColor"));
         result.put("qrLogoUrl", cfg.get("qrLogoUrl"));
+        result.put("codeBgColor", cfg.get("codeBgColor"));
+        result.put("codeTextColor", cfg.get("codeTextColor"));
         return result;
     }
 

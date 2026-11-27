@@ -117,6 +117,8 @@ async function submit(): Promise<void> {
       qrLogoUrl: r.qrLogoUrl,
       voucherNo: r.voucherNo,
       peopleCount: r.peopleCount,
+      codeBgColor: r.codeBgColor,
+      codeTextColor: r.codeTextColor,
     })
     showResult.value = true
     showSuccessToast('餐券已生成')
@@ -218,6 +220,8 @@ async function regen(r: VoucherRecord): Promise<void> {
       qrLogoUrl: info.qrLogoUrl,
       voucherNo: info.voucherNo,
       peopleCount: info.peopleCount,
+      codeBgColor: info.codeBgColor,
+      codeTextColor: info.codeTextColor,
     })
     showRegen.value = true
   } catch (err) {

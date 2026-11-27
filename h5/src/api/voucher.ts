@@ -14,6 +14,8 @@ export interface VoucherConfig {
   qrDarkColor: string
   qrLightColor: string
   qrLogoUrl: string
+  codeBgColor: string
+  codeTextColor: string
 }
 
 /** 当前员工餐券权限 */
@@ -38,6 +40,8 @@ export interface VoucherIssueResult {
   qrDarkColor: string
   qrLightColor: string
   qrLogoUrl: string
+  codeBgColor: string
+  codeTextColor: string
 }
 
 /** 餐券记录 */
