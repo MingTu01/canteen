@@ -119,6 +119,33 @@ public class JwtTokenProvider {
     }
 
     /**
+     * 生成餐券二维码签名(HMAC-SHA256,hex 前 32 位)。
+     * 签名内容:voucherNo|storeId|voucherId|expire
+     */
+    public String generateVoucherSign(String voucherNo, Long storeId, Long voucherId, long expire) {
+        String data = voucherNo + "|" + storeId + "|" + voucherId + "|" + expire;
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secretKey.getEncoded(), "HmacSHA256"));
+            byte[] raw = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : raw) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.substring(0, 32);
+        } catch (Exception e) {
+            throw new RuntimeException("生成餐券签名失败", e);
+        }
+    }
+
+    /** 校验餐券二维码签名(常量时间比较,过期时间由调用方校验) */
+    public boolean verifyVoucherSign(String voucherNo, Long storeId, Long voucherId, long expire, String sign) {
+        if (sign == null || sign.isEmpty()) return false;
+        String expected = generateVoucherSign(voucherNo, storeId, voucherId, expire);
+        return java.security.MessageDigest.isEqual(expected.getBytes(), sign.getBytes());
+    }
+
+    /**
      * 生成终端(X86 设备)专用 token。
      * role=3 表示终端身份,storeId 锁定,不具备管理权限,只能访问门店公开数据(菜单/订单创建/取餐)。
      */

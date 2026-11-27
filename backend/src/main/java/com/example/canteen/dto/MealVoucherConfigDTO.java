@@ -1,0 +1,22 @@
+package com.example.canteen.dto;
+
+import lombok.Data;
+
+/** 餐券门店配置(后台设置页) */
+@Data
+public class MealVoucherConfigDTO {
+    /** 是否启用 */
+    private Boolean enabled;
+    /** 单券人数上限 */
+    private Integer maxPeople;
+    /** 默认有效天数 */
+    private Integer defaultValidDays;
+    /** 背景图 URL */
+    private String templateImageUrl;
+    /** 二维码左上角 X(占背景图宽度比例 0~1) */
+    private Double qrX;
+    /** 二维码左上角 Y(占背景图高度比例 0~1) */
+    private Double qrY;
+    /** 二维码边长(占背景图宽度比例 0~1) */
+    private Double qrSize;
+}

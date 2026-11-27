@@ -41,6 +41,7 @@ import {
   ShoppingCart,
   Package,
   MessageSquare,
+  Ticket,
   CreditCard,
   Monitor,
 } from 'lucide-vue-next'
@@ -100,6 +101,7 @@ const menuItems: MenuItem[] = [
   { path: '/material', name: '库存管理', icon: Package, roles: [1, 2, 5, 6] },
   { path: '/feedback', name: '反馈评价', icon: MessageSquare, roles: [1, 2, 6] },
   { path: '/group-order', name: '团体订餐', icon: Users, roles: [1, 2, 6] },
+  { path: '/voucher', name: '餐券管理', icon: Ticket, roles: [1, 2, 6] },
   { path: '/report', name: '报表统计', icon: BarChart3, roles: [1, 2, 4, 6] },
   { path: '/settlement', name: '日终对账', icon: CalendarCheck, roles: [1, 2, 4, 6] },
   { path: '/recharge', name: '充值记录', icon: Wallet, roles: [1, 2, 4, 6] },

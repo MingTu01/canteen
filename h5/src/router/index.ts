@@ -88,6 +88,24 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, hideTabbar: true, title: '未订餐用餐' },
   },
   {
+    path: '/voucher/issue',
+    name: 'VoucherIssue',
+    component: () => import('@/views/voucher/VoucherIssue.vue'),
+    meta: { requiresAuth: true, hideTabbar: true, title: '派发餐券' },
+  },
+  {
+    path: '/voucher/redeem',
+    name: 'VoucherRedeem',
+    component: () => import('@/views/voucher/VoucherRedeem.vue'),
+    meta: { requiresAuth: true, hideTabbar: true, title: '核销餐券' },
+  },
+  {
+    path: '/voucher/my-issued',
+    name: 'VoucherMyIssued',
+    component: () => import('@/views/voucher/VoucherMyIssued.vue'),
+    meta: { requiresAuth: true, hideTabbar: true, title: '我的派发' },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/NotFound.vue'),

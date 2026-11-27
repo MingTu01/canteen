@@ -1,0 +1,797 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import {
+  ElButton,
+  ElDatePicker,
+  ElDialog,
+  ElEmpty,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElInputNumber,
+  ElMessage,
+  ElMessageBox,
+  ElOption,
+  ElPagination,
+  ElSelect,
+  ElSlider,
+  ElSwitch,
+  ElTable,
+  ElTableColumn,
+  ElTabPane,
+  ElTabs,
+  ElTag,
+} from 'element-plus'
+import { Plus, Trash2, Download } from 'lucide-vue-next'
+import Layout from '@/components/Layout.vue'
+import PageContainer from '@/components/PageContainer.vue'
+import ImageUploader from '@/components/ImageUploader.vue'
+import { useAuthStore } from '@/stores/auth'
+import { voucherApi } from '@/api/voucher'
+import type { VoucherConfig, VoucherRecord, VoucherStaff, VoucherStat } from '@/api/voucher'
+
+const authStore = useAuthStore()
+const storeId = computed(() => authStore.storeId || 0)
+const activeTab = ref('settings')
+
+/* ==================== 基础设置 ==================== */
+const config = reactive<VoucherConfig>({
+  enabled: true,
+  maxPeople: 10,
+  defaultValidDays: 7,
+  templateImageUrl: '',
+  qrX: 0.34,
+  qrY: 0.42,
+  qrSize: 0.32,
+})
+const configLoading = ref(false)
+const savingConfig = ref(false)
+
+const loadConfig = async () => {
+  if (!storeId.value) return
+  configLoading.value = true
+  try {
+    const c = await voucherApi.getConfig(storeId.value)
+    Object.assign(config, c)
+    await nextTick()
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    configLoading.value = false
+  }
+}
+
+const saveConfig = async () => {
+  if (!storeId.value) return
+  if (!config.templateImageUrl) {
+    ElMessage.warning('请先上传餐券背景图')
+    return
+  }
+  savingConfig.value = true
+  try {
+    await voucherApi.saveConfig(storeId.value, { ...config })
+    ElMessage.success('保存成功')
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    savingConfig.value = false
+  }
+}
+
+/* ---------- 二维码位置可视化调整 ---------- */
+const QR_PREVIEW_W = 320
+const imgRatio = ref(1) // 背景图 高/宽
+const previewH = computed(() => Math.max(1, Math.round(QR_PREVIEW_W * imgRatio.value)))
+
+const onImgLoad = (e: Event) => {
+  const img = e.target as HTMLImageElement
+  if (img.naturalWidth > 0) {
+    imgRatio.value = img.naturalHeight / img.naturalWidth
+  }
+}
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+
+const maxQrY = computed(() => {
+  if (previewH.value <= 0) return 1
+  return Math.max(0, 1 - (config.qrSize * QR_PREVIEW_W) / previewH.value)
+})
+
+const boxStyle = computed(() => ({
+  left: `${config.qrX * QR_PREVIEW_W}px`,
+  top: `${config.qrY * previewH.value}px`,
+  width: `${config.qrSize * QR_PREVIEW_W}px`,
+  height: `${config.qrSize * QR_PREVIEW_W}px`,
+}))
+
+let dragging = false
+let dragStartX = 0
+let dragStartY = 0
+let startQrX = 0
+let startQrY = 0
+
+const onBoxPointerDown = (e: PointerEvent) => {
+  dragging = true
+  dragStartX = e.clientX
+  dragStartY = e.clientY
+  startQrX = config.qrX
+  startQrY = config.qrY
+  ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+}
+
+const onBoxPointerMove = (e: PointerEvent) => {
+  if (!dragging) return
+  const dx = (e.clientX - dragStartX) / QR_PREVIEW_W
+  const dy = (e.clientY - dragStartY) / previewH.value
+  config.qrX = clamp(startQrX + dx, 0, Math.max(0, 1 - config.qrSize))
+  config.qrY = clamp(startQrY + dy, 0, maxQrY.value)
+}
+
+const onBoxPointerUp = () => {
+  dragging = false
+}
+
+const onSizeChange = () => {
+  config.qrSize = clamp(config.qrSize, 0.1, 0.6)
+  config.qrX = clamp(config.qrX, 0, Math.max(0, 1 - config.qrSize))
+  config.qrY = clamp(config.qrY, 0, maxQrY.value)
+}
+
+/* ==================== 人员权限 ==================== */
+const staff = ref<VoucherStaff[]>([])
+const staffLoading = ref(false)
+const issueStaff = computed(() => staff.value.filter((s) => s.permissionType === 1))
+const verifyStaff = computed(() => staff.value.filter((s) => s.permissionType === 2))
+
+const loadStaff = async () => {
+  if (!storeId.value) return
+  staffLoading.value = true
+  try {
+    staff.value = await voucherApi.listStaff(storeId.value)
+  } catch {
+    /* 忽略 */
+  } finally {
+    staffLoading.value = false
+  }
+}
+
+const addDialog = ref(false)
+const addPermissionType = ref(1)
+const employeeKeyword = ref('')
+const employeeOptions = ref<Array<{ employeeId: number; name: string; cardNo: string; phone?: string }>>([])
+const employeeSearching = ref(false)
+
+const openAddDialog = (type: number) => {
+  addPermissionType.value = type
+  addDialog.value = true
+  employeeKeyword.value = ''
+  employeeOptions.value = []
+  searchEmployees()
+}
+
+const searchEmployees = async () => {
+  if (!storeId.value) return
+  employeeSearching.value = true
+  try {
+    employeeOptions.value = await voucherApi.searchEmployees(storeId.value, employeeKeyword.value || undefined)
+  } catch {
+    /* 忽略 */
+  } finally {
+    employeeSearching.value = false
+  }
+}
+
+const isStaff = (employeeId: number, type: number) =>
+  staff.value.some((s) => s.employeeId === employeeId && s.permissionType === type)
+
+const addStaff = async (employeeId: number) => {
+  try {
+    await voucherApi.addStaff(storeId.value, employeeId, addPermissionType.value)
+    ElMessage.success('已添加')
+    addDialog.value = false
+    loadStaff()
+  } catch {
+    /* 忽略 */
+  }
+}
+
+const removeStaff = async (s: VoucherStaff) => {
+  try {
+    await ElMessageBox.confirm(`确认移除「${s.name}」的${s.permissionType === 1 ? '派发' : '核销'}权限?`, '提示', {
+      type: 'warning',
+    })
+    await voucherApi.removeStaff(storeId.value, s.employeeId, s.permissionType)
+    ElMessage.success('已移除')
+    loadStaff()
+  } catch {
+    /* 取消或异常 */
+  }
+}
+
+/* ==================== 派发记录 ==================== */
+const records = ref<VoucherRecord[]>([])
+const recordsLoading = ref(false)
+const recordsTotal = ref(0)
+const page = ref(1)
+const size = ref(10)
+const filters = reactive<{
+  status: number | undefined
+  dateRange: [string, string] | null
+  keyword: string
+}>({ status: undefined, dateRange: null, keyword: '' })
+
+const recordStatus = (r: VoucherRecord) => {
+  if (r.status === 1) return { label: '已核销', type: 'info' as const }
+  if (r.status === 2) return { label: '已作废', type: 'danger' as const }
+  if (r.expireAt && new Date(r.expireAt).getTime() < Date.now()) return { label: '已过期', type: 'warning' as const }
+  return { label: '有效', type: 'success' as const }
+}
+
+const loadRecords = async () => {
+  if (!storeId.value) return
+  recordsLoading.value = true
+  try {
+    const res = await voucherApi.records({
+      storeId: storeId.value,
+      page: page.value,
+      size: size.value,
+      status: filters.status,
+      startDate: filters.dateRange?.[0],
+      endDate: filters.dateRange?.[1],
+      keyword: filters.keyword || undefined,
+    })
+    records.value = res.records ?? []
+    recordsTotal.value = res.total ?? 0
+  } catch {
+    /* 忽略 */
+  } finally {
+    recordsLoading.value = false
+  }
+}
+
+const searchRecords = () => {
+  page.value = 1
+  loadRecords()
+}
+const resetRecords = () => {
+  filters.status = undefined
+  filters.dateRange = null
+  filters.keyword = ''
+  page.value = 1
+  loadRecords()
+}
+
+const exportRecords = async () => {
+  if (!storeId.value) return
+  try {
+    const blob = await voucherApi.exportCsv({
+      storeId: storeId.value,
+      status: filters.status,
+      startDate: filters.dateRange?.[0],
+      endDate: filters.dateRange?.[1],
+      keyword: filters.keyword || undefined,
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `餐券记录-${Date.now()}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    /* 忽略 */
+  }
+}
+
+const voidRecord = async (r: VoucherRecord) => {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入作废原因(可选)', '作废餐券', {
+      inputValue: '',
+      confirmButtonText: '确认作废',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await voucherApi.voidVoucher(storeId.value, r.id, value || undefined)
+    ElMessage.success('已作废')
+    loadRecords()
+  } catch {
+    /* 取消或异常 */
+  }
+}
+
+/* ==================== 统计 ==================== */
+const stats = ref<VoucherStat[]>([])
+const statsLoading = ref(false)
+const statDateRange = ref<[string, string] | null>(null)
+
+const loadStats = async () => {
+  if (!storeId.value) return
+  statsLoading.value = true
+  try {
+    stats.value = await voucherApi.stats(storeId.value, statDateRange.value?.[0], statDateRange.value?.[1])
+  } catch {
+    /* 忽略 */
+  } finally {
+    statsLoading.value = false
+  }
+}
+
+const statTotals = computed(() => {
+  return stats.value.reduce(
+    (acc, s) => {
+      acc.issueCount += Number(s.issueCount || 0)
+      acc.issuePeople += Number(s.issuePeople || 0)
+      acc.redeemCount += Number(s.redeemCount || 0)
+      acc.redeemPeople += Number(s.redeemPeople || 0)
+      return acc
+    },
+    { issueCount: 0, issuePeople: 0, redeemCount: 0, redeemPeople: 0 },
+  )
+})
+
+/* ==================== 初始化 ==================== */
+watch(activeTab, (tab) => {
+  if (tab === 'staff' && staff.value.length === 0) loadStaff()
+  if (tab === 'records' && records.value.length === 0) loadRecords()
+  if (tab === 'stats' && stats.value.length === 0) loadStats()
+})
+
+watch(storeId, () => {
+  loadConfig()
+  staff.value = []
+  records.value = []
+  stats.value = []
+})
+
+onMounted(() => {
+  loadConfig()
+  loadStaff()
+})
+
+const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
+</script>
+
+<template>
+  <Layout>
+    <PageContainer title="餐券管理" description="客户用餐资格派发与核销:配置背景图、维护派发/核销人员、查看记录与统计">
+      <template #actions>
+        <ElButton v-if="activeTab === 'records'" :icon="Download" @click="exportRecords">导出记录</ElButton>
+      </template>
+
+      <ElEmpty v-if="!storeId" description="请先在右上角切换到具体食堂" />
+
+      <ElTabs v-else v-model="activeTab" class="voucher-tabs">
+        <!-- ========== 基础设置 ========== -->
+        <ElTabPane label="基础设置" name="settings">
+          <div v-loading="configLoading" class="settings-grid">
+            <div class="panel">
+              <h3 class="panel__title">派发规则</h3>
+              <ElForm label-width="140px" label-position="left">
+                <ElFormItem label="启用派发">
+                  <ElSwitch v-model="config.enabled" />
+                  <span class="hint">关闭后 H5 将无法派发餐券</span>
+                </ElFormItem>
+                <ElFormItem label="单券人数上限">
+                  <ElInputNumber v-model="config.maxPeople" :min="1" :max="999" />
+                  <span class="hint">派发员单张券最多可选人数</span>
+                </ElFormItem>
+                <ElFormItem label="默认有效天数">
+                  <ElInputNumber v-model="config.defaultValidDays" :min="1" :max="3650" />
+                  <span class="hint">派发时默认截止日期,派发员可修改</span>
+                </ElFormItem>
+              </ElForm>
+            </div>
+
+            <div class="panel">
+              <h3 class="panel__title">餐券背景图</h3>
+              <ImageUploader v-model="config.templateImageUrl" label="背景图" loose hint="固定尺寸模板,二维码将合成到下方指定位置" />
+              <p class="hint mt-3">建议背景图为竖版固定尺寸(如 750×1200),上传后拖动下方方块调整二维码位置。</p>
+            </div>
+
+            <div class="panel panel--wide">
+              <h3 class="panel__title">二维码位置</h3>
+              <div class="qr-editor">
+                <div class="qr-editor__stage" :style="{ width: QR_PREVIEW_W + 'px', height: previewH + 'px' }">
+                  <img
+                    v-if="config.templateImageUrl"
+                    :src="config.templateImageUrl"
+                    class="qr-editor__bg"
+                    alt="背景图"
+                    @load="onImgLoad"
+                  />
+                  <div v-else class="qr-editor__placeholder">请先上传背景图</div>
+                  <div
+                    v-if="config.templateImageUrl"
+                    class="qr-editor__box"
+                    :style="boxStyle"
+                    @pointerdown="onBoxPointerDown"
+                    @pointermove="onBoxPointerMove"
+                    @pointerup="onBoxPointerUp"
+                    @pointercancel="onBoxPointerUp"
+                  >
+                    <span>二维码</span>
+                  </div>
+                </div>
+                <div class="qr-editor__controls">
+                  <div class="ctrl-row">
+                    <span>二维码大小</span>
+                    <ElSlider
+                      v-model="config.qrSize"
+                      :min="0.1"
+                      :max="0.6"
+                      :step="0.01"
+                      style="flex: 1"
+                      @change="onSizeChange"
+                    />
+                    <span class="ctrl-value">{{ Math.round(config.qrSize * 100) }}%</span>
+                  </div>
+                  <p class="hint">拖动方框调整位置;数值: X {{ config.qrX.toFixed(3) }} / Y {{ config.qrY.toFixed(3) }} / 大小 {{ config.qrSize.toFixed(3) }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="save-bar">
+            <ElButton type="primary" :loading="savingConfig" @click="saveConfig">保存设置</ElButton>
+          </div>
+        </ElTabPane>
+
+        <!-- ========== 人员权限 ========== -->
+        <ElTabPane label="派发/核销人员" name="staff">
+          <div class="staff-grid">
+            <div class="panel">
+              <div class="panel__head">
+                <h3 class="panel__title">派发员 ({{ issueStaff.length }})</h3>
+                <ElButton type="primary" :icon="Plus" size="small" @click="openAddDialog(1)">添加派发员</ElButton>
+              </div>
+              <ElTable :data="issueStaff" v-loading="staffLoading" size="small" empty-text="暂无派发员">
+                <ElTableColumn prop="name" label="姓名" min-width="90" />
+                <ElTableColumn prop="cardNo" label="工号" min-width="100" />
+                <ElTableColumn prop="phone" label="手机号" min-width="120" />
+                <ElTableColumn label="操作" width="90" align="center">
+                  <template #default="{ row }">
+                    <ElButton type="danger" link :icon="Trash2" @click="removeStaff(row as VoucherStaff)">移除</ElButton>
+                  </template>
+                </ElTableColumn>
+              </ElTable>
+            </div>
+
+            <div class="panel">
+              <div class="panel__head">
+                <h3 class="panel__title">核销员 ({{ verifyStaff.length }})</h3>
+                <ElButton type="primary" :icon="Plus" size="small" @click="openAddDialog(2)">添加核销员</ElButton>
+              </div>
+              <ElTable :data="verifyStaff" v-loading="staffLoading" size="small" empty-text="暂无核销员">
+                <ElTableColumn prop="name" label="姓名" min-width="90" />
+                <ElTableColumn prop="cardNo" label="工号" min-width="100" />
+                <ElTableColumn prop="phone" label="手机号" min-width="120" />
+                <ElTableColumn label="操作" width="90" align="center">
+                  <template #default="{ row }">
+                    <ElButton type="danger" link :icon="Trash2" @click="removeStaff(row as VoucherStaff)">移除</ElButton>
+                  </template>
+                </ElTableColumn>
+              </ElTable>
+            </div>
+          </div>
+        </ElTabPane>
+
+        <!-- ========== 派发记录 ========== -->
+        <ElTabPane label="派发记录" name="records">
+          <div class="filter-bar">
+            <ElInput v-model="filters.keyword" placeholder="券码 / 派发人" clearable style="width: 200px" @keyup.enter="searchRecords" />
+            <ElSelect v-model="filters.status" placeholder="全部状态" clearable style="width: 140px">
+              <ElOption :value="0" label="有效" />
+              <ElOption :value="1" label="已核销" />
+              <ElOption :value="2" label="已作废" />
+            </ElSelect>
+            <ElDatePicker
+              v-model="filters.dateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+            />
+            <ElButton type="primary" @click="searchRecords">搜索</ElButton>
+            <ElButton @click="resetRecords">重置</ElButton>
+          </div>
+
+          <ElTable :data="records" v-loading="recordsLoading" size="small" empty-text="暂无记录">
+            <ElTableColumn prop="voucherNo" label="券码" min-width="150" />
+            <ElTableColumn prop="issuerName" label="派发人" min-width="90" />
+            <ElTableColumn prop="peopleCount" label="人数" width="70" align="center" />
+            <ElTableColumn label="状态" width="90" align="center">
+              <template #default="{ row }">
+                <ElTag :type="recordStatus(row as VoucherRecord).type" size="small">{{ recordStatus(row as VoucherRecord).label }}</ElTag>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn label="有效期至" min-width="150">
+              <template #default="{ row }">{{ fmt(row.expireAt) }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="派发时间" min-width="150">
+              <template #default="{ row }">{{ fmt(row.createdAt) }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="核销人" min-width="90">
+              <template #default="{ row }">{{ row.redeemedByName || '—' }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="核销时间" min-width="150">
+              <template #default="{ row }">{{ fmt(row.redeemedAt) }}</template>
+            </ElTableColumn>
+            <ElTableColumn label="操作" width="90" align="center">
+              <template #default="{ row }">
+                <ElButton
+                  v-if="recordStatus(row as VoucherRecord).label === '有效'"
+                  type="danger"
+                  link
+                  @click="voidRecord(row as VoucherRecord)"
+                >
+                  作废
+                </ElButton>
+                <span v-else>—</span>
+              </template>
+            </ElTableColumn>
+          </ElTable>
+          <div class="pager">
+            <ElPagination
+              v-model:current-page="page"
+              v-model:page-size="size"
+              :total="recordsTotal"
+              :page-sizes="[10, 20, 50, 100]"
+              layout="total, sizes, prev, pager, next"
+              @size-change="loadRecords"
+              @current-change="loadRecords"
+            />
+          </div>
+        </ElTabPane>
+
+        <!-- ========== 统计 ========== -->
+        <ElTabPane label="统计" name="stats">
+          <div class="filter-bar">
+            <ElDatePicker
+              v-model="statDateRange"
+              type="daterange"
+              value-format="YYYY-MM-DD"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              style="width: 260px"
+            />
+            <ElButton type="primary" @click="loadStats">查询</ElButton>
+            <span class="hint">按员工统计派发/核销张数与人数</span>
+          </div>
+
+          <div class="stat-cards">
+            <div class="stat-card">
+              <span class="stat-card__label">派发张数</span>
+              <span class="stat-card__value">{{ statTotals.issueCount }}</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-card__label">派发人数</span>
+              <span class="stat-card__value">{{ statTotals.issuePeople }}</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-card__label">核销张数</span>
+              <span class="stat-card__value">{{ statTotals.redeemCount }}</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-card__label">核销人数</span>
+              <span class="stat-card__value">{{ statTotals.redeemPeople }}</span>
+            </div>
+          </div>
+
+          <ElTable :data="stats" v-loading="statsLoading" size="small" empty-text="暂无统计数据">
+            <ElTableColumn prop="issuerName" label="派发人" min-width="100" />
+            <ElTableColumn prop="issueCount" label="派发张数" width="100" align="center" />
+            <ElTableColumn prop="issuePeople" label="派发人数" width="100" align="center" />
+            <ElTableColumn prop="redeemCount" label="核销张数" width="100" align="center" />
+            <ElTableColumn prop="redeemPeople" label="核销人数" width="100" align="center" />
+            <ElTableColumn prop="validCount" label="仍有效" width="90" align="center" />
+            <ElTableColumn prop="expiredCount" label="已过期" width="90" align="center" />
+            <ElTableColumn prop="voidCount" label="已作废" width="90" align="center" />
+          </ElTable>
+        </ElTabPane>
+      </ElTabs>
+
+      <!-- 添加人员弹窗 -->
+      <ElDialog v-model="addDialog" :title="addPermissionType === 1 ? '添加派发员' : '添加核销员'" width="560px">
+        <div class="dialog-search">
+          <ElInput v-model="employeeKeyword" placeholder="姓名 / 工号 / 手机号" clearable @keyup.enter="searchEmployees" />
+          <ElButton type="primary" @click="searchEmployees">搜索</ElButton>
+        </div>
+        <ElTable :data="employeeOptions" v-loading="employeeSearching" size="small" max-height="360" empty-text="未找到员工">
+          <ElTableColumn prop="name" label="姓名" min-width="90" />
+          <ElTableColumn prop="cardNo" label="工号" min-width="100" />
+          <ElTableColumn prop="phone" label="手机号" min-width="120" />
+          <ElTableColumn label="操作" width="90" align="center">
+            <template #default="{ row }">
+              <ElButton
+                type="primary"
+                link
+                :disabled="isStaff(row.employeeId, addPermissionType)"
+                @click="addStaff(row.employeeId)"
+              >
+                {{ isStaff(row.employeeId, addPermissionType) ? '已添加' : '添加' }}
+              </ElButton>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+      </ElDialog>
+    </PageContainer>
+  </Layout>
+</template>
+
+<style scoped>
+.voucher-tabs :deep(.el-tabs__content) {
+  padding-top: 8px;
+}
+
+.settings-grid,
+.staff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .settings-grid,
+  .staff-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--card, #fff);
+  padding: 16px;
+}
+
+.panel--wide {
+  grid-column: 1 / -1;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.panel__title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.panel__head .panel__title {
+  margin-bottom: 0;
+}
+
+.hint {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.qr-editor {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.qr-editor__stage {
+  position: relative;
+  border: 1px dashed #c0c4cc;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f5f7fa;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.qr-editor__bg {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.qr-editor__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #909399;
+  font-size: 13px;
+}
+
+.qr-editor__box {
+  position: absolute;
+  border: 2px solid #409eff;
+  background: rgba(64, 158, 255, 0.18);
+  color: #1d4ed8;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: move;
+  border-radius: 4px;
+  user-select: none;
+}
+
+.qr-editor__controls {
+  flex: 1;
+  min-width: 220px;
+}
+
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.ctrl-value {
+  width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.save-bar {
+  margin-top: 16px;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.stat-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 720px) {
+  .stat-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stat-card {
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--card, #fff);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stat-card__label {
+  font-size: 12px;
+  color: #909399;
+}
+
+.stat-card__value {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dialog-search {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+</style>

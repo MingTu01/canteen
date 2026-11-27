@@ -161,6 +161,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: '团体订餐', icon: 'Users', roles: [1, 2, 6] },
   },
   {
+    path: '/voucher',
+    name: 'VoucherManagement',
+    component: () => import('@/views/voucher/VoucherManagement.vue'),
+    meta: { requiresAuth: true, title: '餐券管理', icon: 'Ticket', roles: [1, 2, 6] },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/NotFound.vue'),

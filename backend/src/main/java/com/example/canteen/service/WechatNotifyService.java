@@ -206,7 +206,7 @@ public class WechatNotifyService {
      * 同步块防止并发重复获取(单实例足够;多实例下各自缓存可接受)。
      */
     @SuppressWarnings("unchecked")
-    private String getAccessToken() {
+    public String getAccessToken() {
         // 快速路径:缓存有效直接返回
         long now = System.currentTimeMillis();
         if (cachedAccessToken != null && now < tokenExpireAt - 5 * 60 * 1000L) {

@@ -134,5 +134,6 @@ export * from './material'
 export * from './feedback'
 export * from './groupOrder'
 export * from './settlement'
+export * from './voucher'
 
 export default api
