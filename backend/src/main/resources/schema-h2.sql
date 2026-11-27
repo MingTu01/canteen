@@ -13,6 +13,12 @@ CREATE TABLE IF NOT EXISTS store (
     terminal_background_url VARCHAR(500),
     h5_banner_url VARCHAR(500),
     description TEXT,
+    breakfast_start VARCHAR(10),
+    breakfast_end VARCHAR(10),
+    lunch_start VARCHAR(10),
+    lunch_end VARCHAR(10),
+    dinner_start VARCHAR(10),
+    dinner_end VARCHAR(10),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -104,6 +110,9 @@ CREATE TABLE IF NOT EXISTS `order` (
     order_no VARCHAR(50) UNIQUE NOT NULL,
     store_id BIGINT NOT NULL,
     employee_id BIGINT NOT NULL,
+    employee_name VARCHAR(50),
+    employee_card_no VARCHAR(50),
+    department_name VARCHAR(100),
     date DATE NOT NULL,
     meal_type INT NOT NULL,
     total_amount DECIMAL(10,2) NOT NULL,
@@ -396,6 +405,7 @@ CREATE INDEX IF NOT EXISTS idx_stock_count_material ON stock_count (material_id)
 INSERT INTO store (name, code, address, phone, security_code) VALUES
 ('总部食堂', 'HQ001', '北京市朝阳区建国路88号', '010-88888888', 'HQ2026AB'),
 ('科技园食堂', 'TECH001', '北京市海淀区中关村科技园', '010-66666666', 'TECH2026');
+UPDATE store SET breakfast_start='07:00', breakfast_end='09:00', lunch_start='11:00', lunch_end='13:30', dinner_start='17:00', dinner_end='19:30';
 
 INSERT INTO department (store_id, name, parent_id) VALUES
 (1, '技术部', 0), (1, '市场部', 0), (1, '人事部', 0),
