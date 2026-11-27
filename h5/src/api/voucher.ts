@@ -10,6 +10,10 @@ export interface VoucherConfig {
   qrX: number
   qrY: number
   qrSize: number
+  qrStyle: string
+  qrDarkColor: string
+  qrLightColor: string
+  qrLogoUrl: string
 }
 
 /** 当前员工餐券权限 */
@@ -30,6 +34,10 @@ export interface VoucherIssueResult {
   qrX: number
   qrY: number
   qrSize: number
+  qrStyle: string
+  qrDarkColor: string
+  qrLightColor: string
+  qrLogoUrl: string
 }
 
 /** 餐券记录 */

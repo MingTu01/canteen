@@ -10,6 +10,10 @@ export interface VoucherConfig {
   qrX: number
   qrY: number
   qrSize: number
+  qrStyle: string
+  qrDarkColor: string
+  qrLightColor: string
+  qrLogoUrl: string
 }
 
 /** 派发/核销人员权限 */

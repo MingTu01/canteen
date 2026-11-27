@@ -19,4 +19,12 @@ public class MealVoucherConfigDTO {
     private Double qrY;
     /** 二维码边长(占背景图宽度比例 0~1) */
     private Double qrSize;
+    /** 二维码点样式:square/rounded/dots/classy/classy-rounded/extra-rounded */
+    private String qrStyle;
+    /** 二维码前景色(#RRGGBB) */
+    private String qrDarkColor;
+    /** 二维码底色(#RRGGBB) */
+    private String qrLightColor;
+    /** 二维码居中 LOGO 图片 URL */
+    private String qrLogoUrl;
 }

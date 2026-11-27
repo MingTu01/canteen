@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import {
   ElButton,
+  ElColorPicker,
   ElDatePicker,
   ElDialog,
   ElEmpty,
@@ -43,6 +44,10 @@ const config = reactive<VoucherConfig>({
   qrX: 0.34,
   qrY: 0.42,
   qrSize: 0.32,
+  qrStyle: 'rounded',
+  qrDarkColor: '#1F2329',
+  qrLightColor: '#FFFFFF',
+  qrLogoUrl: '',
 })
 const configLoading = ref(false)
 const savingConfig = ref(false)
@@ -427,6 +432,34 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                   <p class="hint">拖动方框调整位置;数值: X {{ config.qrX.toFixed(3) }} / Y {{ config.qrY.toFixed(3) }} / 大小 {{ config.qrSize.toFixed(3) }}</p>
                 </div>
               </div>
+            </div>
+
+            <div class="panel panel--wide">
+              <h3 class="panel__title">二维码样式与 LOGO</h3>
+              <ElForm label-width="140px" label-position="left">
+                <ElFormItem label="点样式">
+                  <ElSelect v-model="config.qrStyle" style="width: 240px">
+                    <ElOption label="圆点 (rounded)" value="rounded" />
+                    <ElOption label="圆角方块 (extra-rounded)" value="extra-rounded" />
+                    <ElOption label="小圆点 (dots)" value="dots" />
+                    <ElOption label="经典 (classy)" value="classy" />
+                    <ElOption label="优雅圆角 (classy-rounded)" value="classy-rounded" />
+                    <ElOption label="方块 (square)" value="square" />
+                  </ElSelect>
+                </ElFormItem>
+                <ElFormItem label="前景色">
+                  <ElColorPicker v-model="config.qrDarkColor" />
+                  <span class="hint">二维码点/角标的颜色</span>
+                </ElFormItem>
+                <ElFormItem label="底色">
+                  <ElColorPicker v-model="config.qrLightColor" />
+                  <span class="hint">二维码背景色,建议白色以保证识别率</span>
+                </ElFormItem>
+                <ElFormItem label="居中 LOGO">
+                  <ImageUploader v-model="config.qrLogoUrl" label="LOGO" loose hint="建议正方形透明 PNG,不小于 200×200" />
+                </ElFormItem>
+                <p class="hint">LOGO 会自动居中叠加在二维码中心;开启 LOGO 后二维码使用高容错等级,仍可正常识别。</p>
+              </ElForm>
             </div>
           </div>
 

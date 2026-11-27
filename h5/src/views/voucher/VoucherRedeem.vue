@@ -69,7 +69,11 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-  if (perms.value?.canVerify) await startCamera()
+  if (perms.value?.canVerify) {
+    await startCamera()
+  } else {
+    router.replace('/profile')
+  }
 })
 
 onBeforeUnmount(() => {

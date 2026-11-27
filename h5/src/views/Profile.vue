@@ -17,6 +17,8 @@ import {
   Receipt,
   ChevronRight,
   UtensilsCrossed,
+  Ticket,
+  ScanLine,
 } from 'lucide-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -24,6 +26,8 @@ import { useBrandingStore } from '@/stores/branding'
 import { useCartStore } from '@/stores/cart'
 import { getMyRecharges } from '@/api/recharge'
 import * as authApi from '@/api/auth'
+import { getMyVoucherPermissions } from '@/api/voucher'
+import type { VoucherPermissions } from '@/api/voucher'
 import { formatMoney, formatDateTime } from '@/composables/useFormat'
 import { getCachedImage } from '@/utils/imageCache'
 import type { RechargeRecord, PayCode } from '@/api/types'
@@ -34,6 +38,16 @@ const router = useRouter()
 const authStore = useAuthStore()
 const brandingStore = useBrandingStore()
 const cartStore = useCartStore()
+
+/** 餐券权限:有派发/核销权限才在「我的」展示入口 */
+const voucherPerms = ref<VoucherPermissions | null>(null)
+const loadVoucherPerms = async (): Promise<void> => {
+  try {
+    voucherPerms.value = await getMyVoucherPermissions()
+  } catch {
+    voucherPerms.value = null
+  }
+}
 
 /** 应用版本号(由 vite define 注入) */
 const version = __APP_VERSION__
@@ -99,6 +113,7 @@ onMounted(async () => {
   // 确保全局 SSE 连接运行(SSE 在 auth store 全局管理,登录时已启动,
   // 此处为页面刷新后的双保险)
   authStore.ensureSseRunning()
+  loadVoucherPerms()
 })
 
 /**
@@ -108,6 +123,7 @@ onMounted(async () => {
  */
 onActivated(() => {
   authStore.ensureSseRunning()
+  loadVoucherPerms()
 })
 
 /**
@@ -424,6 +440,39 @@ const menuItems: MenuItem[] = [
           <QrCodeIcon v-else class="profile__qrcode-placeholder" :size="80" />
         </div>
       </div>
+    </section>
+
+    <!-- 餐券入口(有权限才显示) -->
+    <section
+      v-if="voucherPerms && (voucherPerms.canIssue || voucherPerms.canVerify)"
+      class="profile__voucher"
+    >
+      <button
+        v-if="voucherPerms.canIssue"
+        type="button"
+        class="profile__voucher-item"
+        @click="router.push('/voucher/issue')"
+      >
+        <span class="profile__voucher-icon is-issue"><Ticket :size="20" /></span>
+        <span class="profile__voucher-text">
+          <strong>派发餐券</strong>
+          <small>为客户生成用餐二维码</small>
+        </span>
+        <ChevronRight :size="16" class="profile__voucher-chevron" />
+      </button>
+      <button
+        v-if="voucherPerms.canVerify"
+        type="button"
+        class="profile__voucher-item"
+        @click="router.push('/voucher/redeem')"
+      >
+        <span class="profile__voucher-icon is-redeem"><ScanLine :size="20" /></span>
+        <span class="profile__voucher-text">
+          <strong>核销餐券</strong>
+          <small>扫码或输入券码核销</small>
+        </span>
+        <ChevronRight :size="16" class="profile__voucher-chevron" />
+      </button>
     </section>
 
     <!-- 2. 菜单列表(7项) -->
@@ -765,6 +814,67 @@ const menuItems: MenuItem[] = [
 }
 
 // ============ 2. 菜单列表(7项) ============
+.profile__voucher {
+  margin-top: 12px;
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.profile__voucher-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: none;
+  background: transparent;
+  text-align: left;
+
+  & + & {
+    border-top: 1px solid #f2f3f5;
+  }
+}
+
+.profile__voucher-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  &.is-issue {
+    background: #fff3ec;
+    color: #ff6b2c;
+  }
+  &.is-redeem {
+    background: #eef3ff;
+    color: #0065fd;
+  }
+}
+
+.profile__voucher-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    font-size: 15px;
+    color: #1f2329;
+  }
+  small {
+    font-size: 12px;
+    color: #969799;
+  }
+}
+
+.profile__voucher-chevron {
+  color: #c8c9cc;
+}
+
 .profile__menu {
   margin-bottom: 12px;
   background: $brand-card;

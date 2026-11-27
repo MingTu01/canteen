@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { showFailToast, showSuccessToast } from 'vant'
-import { getMyVoucherPermissions, issueVoucher } from '@/api/voucher'
-import type { VoucherIssueResult, VoucherPermissions } from '@/api/voucher'
-import { composeVoucherImage } from '@/utils/voucherImage'
+import { showConfirmDialog, showFailToast, showSuccessToast } from 'vant'
+import { Ticket, Users, CalendarDays, Send, ChevronRight } from 'lucide-vue-next'
+import {
+  getMyIssued,
+  getMyVoucherPermissions,
+  issueVoucher,
+  oneVoucherPayload,
+  voidVoucher,
+} from '@/api/voucher'
+import type { VoucherIssueResult, VoucherPermissions, VoucherRecord } from '@/api/voucher'
+import { composeVoucherImage, preloadVoucherTemplate } from '@/utils/voucherImage'
 
 defineOptions({ name: 'VoucherIssue' })
 
@@ -29,8 +36,8 @@ const imageUrl = ref('')
 const showResult = ref(false)
 
 const maxPeople = computed(() => perms.value?.config.maxPeople ?? 10)
+const peopleOptions = computed(() => Array.from({ length: maxPeople.value }, (_, i) => i + 1))
 const expireText = computed(() => formatDate(expireDate.value))
-
 const canShare = typeof navigator !== 'undefined' && typeof (navigator as unknown as { share?: unknown }).share === 'function'
 
 function addDays(base: Date, days: number): Date {
@@ -52,24 +59,36 @@ function formatDate(d: Date): string {
 function toIso(d: Date): string {
   return `${formatDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
+function fmt(t?: string): string {
+  return t ? t.replace('T', ' ').slice(0, 16) : '—'
+}
 
 onMounted(async () => {
   try {
     perms.value = await getMyVoucherPermissions()
-    if (perms.value?.canIssue) {
-      expireDate.value = endOfDay(addDays(new Date(), perms.value.config.defaultValidDays || 7))
+    if (!perms.value?.canIssue) {
+      router.replace('/profile')
+      return
     }
+    expireDate.value = endOfDay(addDays(new Date(), perms.value.config.defaultValidDays || 7))
+    // 预热背景图:生成时无需再等网络
+    preloadVoucherTemplate(perms.value.config.templateImageUrl)
   } catch {
     /* 拦截器已提示 */
   } finally {
     loading.value = false
   }
+  onTabChange('all')
 })
 
 function onDateConfirm(v: Date | Date[]): void {
   const d = Array.isArray(v) ? v[0] : v
   if (d) expireDate.value = endOfDay(d)
   showCalendar.value = false
+}
+
+function pickPeople(n: number): void {
+  form.peopleCount = n
 }
 
 async function submit(): Promise<void> {
@@ -86,22 +105,22 @@ async function submit(): Promise<void> {
       remark: form.remark || undefined,
     })
     result.value = r
-    try {
-      imageUrl.value = await composeVoucherImage({
-        templateUrl: r.templateImageUrl,
-        payload: r.payload,
-        qrX: r.qrX,
-        qrY: r.qrY,
-        qrSize: r.qrSize,
-      })
-    } catch (err) {
-      showFailToast(err instanceof Error ? err.message : '图片生成失败')
-      return
-    }
+    imageUrl.value = await composeVoucherImage({
+      templateUrl: r.templateImageUrl,
+      payload: r.payload,
+      qrX: r.qrX,
+      qrY: r.qrY,
+      qrSize: r.qrSize,
+      qrStyle: r.qrStyle,
+      qrDarkColor: r.qrDarkColor,
+      qrLightColor: r.qrLightColor,
+      qrLogoUrl: r.qrLogoUrl,
+    })
     showResult.value = true
     showSuccessToast('餐券已生成')
-  } catch {
-    /* API 错误已由拦截器提示 */
+    onTabChange(activeTab.value)
+  } catch (err) {
+    if (err instanceof Error) showFailToast(err.message)
   } finally {
     submitting.value = false
   }
@@ -122,6 +141,91 @@ async function shareImage(): Promise<void> {
     showFailToast('分享已取消')
   }
 }
+
+/* ==================== 派发记录(内嵌) ==================== */
+const activeTab = ref('all')
+const tabStatus = ref<number | undefined>(undefined)
+const list = ref<VoucherRecord[]>([])
+const page = ref(1)
+const listLoading = ref(false)
+const finished = ref(false)
+let requesting = false
+
+async function onLoad(): Promise<void> {
+  if (requesting) return
+  requesting = true
+  listLoading.value = true
+  try {
+    const res = await getMyIssued({ status: tabStatus.value, page: page.value, size: 10 })
+    if (page.value === 1) list.value = res.records ?? []
+    else list.value = [...list.value, ...(res.records ?? [])]
+    page.value += 1
+    finished.value = list.value.length >= (res.total ?? 0) || (res.records ?? []).length === 0
+  } catch {
+    finished.value = true
+  } finally {
+    listLoading.value = false
+    requesting = false
+  }
+}
+
+function onTabChange(name: string | number): void {
+  const map: Record<string, number | undefined> = { all: undefined, valid: 0, redeemed: 1, voided: 2 }
+  tabStatus.value = map[String(name)]
+  list.value = []
+  page.value = 1
+  finished.value = false
+  listLoading.value = false
+  nextTick(() => onLoad())
+}
+
+function statusOf(r: VoucherRecord): { text: string; cls: string } {
+  if (r.status === 1) return { text: '已核销', cls: 'is-info' }
+  if (r.status === 2) return { text: '已作废', cls: 'is-muted' }
+  if (r.expireAt && new Date(r.expireAt).getTime() < Date.now()) return { text: '已过期', cls: 'is-muted' }
+  return { text: '有效', cls: 'is-ok' }
+}
+const isActionable = (r: VoucherRecord) => statusOf(r).text === '有效'
+
+const showRegen = ref(false)
+const regenImage = ref('')
+const regenInfo = ref<VoucherIssueResult | null>(null)
+
+async function regen(r: VoucherRecord): Promise<void> {
+  try {
+    const info = await oneVoucherPayload(r.id)
+    regenInfo.value = info
+    regenImage.value = await composeVoucherImage({
+      templateUrl: info.templateImageUrl,
+      payload: info.payload,
+      qrX: info.qrX,
+      qrY: info.qrY,
+      qrSize: info.qrSize,
+      qrStyle: info.qrStyle,
+      qrDarkColor: info.qrDarkColor,
+      qrLightColor: info.qrLightColor,
+      qrLogoUrl: info.qrLogoUrl,
+    })
+    showRegen.value = true
+  } catch (err) {
+    if (err instanceof Error) showFailToast(err.message)
+  }
+}
+
+async function onVoid(r: VoucherRecord): Promise<void> {
+  try {
+    await showConfirmDialog({ title: '作废餐券', message: `确认作废券码 ${r.voucherNo}?作废后不可恢复。` })
+  } catch {
+    return
+  }
+  try {
+    await voidVoucher(r.id)
+    showSuccessToast('已作废')
+    onTabChange(activeTab.value)
+  } catch {
+    /* 拦截器已提示 */
+  }
+}
 </script>
 
 <template>
@@ -130,27 +234,77 @@ async function shareImage(): Promise<void> {
 
     <div v-if="loading" class="center-tip">加载中…</div>
 
-    <div v-else-if="perms?.canIssue" class="body">
-      <div class="card">
-        <van-cell title="用餐人数" center>
-          <template #right-icon>
-            <van-stepper v-model="form.peopleCount" :min="1" :max="maxPeople" integer />
-          </template>
-        </van-cell>
-        <van-cell title="有效期至" :value="expireText" is-link @click="showCalendar = true" />
-        <van-field v-model="form.remark" label="备注" placeholder="选填" maxlength="50" />
+    <div v-else class="body">
+      <!-- 顶部说明卡 -->
+      <div class="hero">
+        <div class="hero__icon"><Ticket :size="22" /></div>
+        <div class="hero__text">
+          <h3>客户用餐资格</h3>
+          <p>选择人数即可生成带二维码的餐券图片,直接发给客户</p>
+        </div>
       </div>
 
-      <p class="tips">
-        单张券最多可选 {{ maxPeople }} 人;客户到店由核销员扫码,整张一次性核销。
-      </p>
+      <!-- 表单 -->
+      <div class="card">
+        <div class="section-title"><Users :size="16" /><span>用餐人数</span><em>单张最多 {{ maxPeople }} 人</em></div>
+        <div class="people">
+          <button
+            v-for="n in peopleOptions"
+            :key="n"
+            type="button"
+            class="people__item"
+            :class="{ 'is-active': form.peopleCount === n }"
+            @click="pickPeople(n)"
+          >
+            {{ n }}
+          </button>
+        </div>
 
-      <van-button type="primary" block round :loading="submitting" @click="submit">
-        生成餐券
-      </van-button>
+        <button type="button" class="row" @click="showCalendar = true">
+          <span class="row__label"><CalendarDays :size="16" />有效期至</span>
+          <span class="row__value">{{ expireText }}<ChevronRight /></span>
+        </button>
+        <van-field v-model="form.remark" label="备注" placeholder="选填,如客户单位名称" maxlength="50" class="remark" />
+
+        <van-button class="submit" type="primary" block round :loading="submitting" @click="submit">
+          <Send :size="16" class="submit__icon" />
+          {{ submitting ? '生成中…' : '生成餐券' }}
+        </van-button>
+      </div>
+
+      <!-- 派发记录 -->
+      <div class="records">
+        <div class="records__title">派发记录</div>
+        <van-tabs v-model:active="activeTab" @change="onTabChange" shrink>
+          <van-tab title="全部" name="all" />
+          <van-tab title="有效" name="valid" />
+          <van-tab title="已核销" name="redeemed" />
+          <van-tab title="已作废" name="voided" />
+        </van-tabs>
+
+        <van-list v-model:loading="listLoading" :finished="finished" finished-text="没有更多了" @load="onLoad">
+          <div v-for="item in list" :key="item.id" class="rec">
+            <div class="rec__head">
+              <span class="rec__no">{{ item.voucherNo }}</span>
+              <span class="rec__status" :class="statusOf(item).cls">{{ statusOf(item).text }}</span>
+            </div>
+            <div class="rec__meta">
+              <span>{{ item.peopleCount }} 人</span>
+              <span>至 {{ fmt(item.expireAt) }}</span>
+            </div>
+            <div class="rec__meta">
+              <span>派发 {{ fmt(item.createdAt) }}</span>
+              <span v-if="item.redeemedByName">核销人 {{ item.redeemedByName }}</span>
+            </div>
+            <div v-if="isActionable(item)" class="rec__actions">
+              <van-button size="small" type="primary" plain round @click="regen(item)">重发图片</van-button>
+              <van-button size="small" type="danger" plain round @click="onVoid(item)">作废</van-button>
+            </div>
+          </div>
+        </van-list>
+        <van-empty v-if="finished && list.length === 0" description="暂无派发记录" image-size="80" />
+      </div>
     </div>
-
-    <van-empty v-else description="暂无餐券派发权限" />
 
     <van-calendar
       v-model:show="showCalendar"
@@ -160,6 +314,7 @@ async function shareImage(): Promise<void> {
       @confirm="onDateConfirm"
     />
 
+    <!-- 生成结果 -->
     <van-popup
       v-model:show="showResult"
       position="bottom"
@@ -170,15 +325,31 @@ async function shareImage(): Promise<void> {
     >
       <div v-if="result" class="result">
         <div class="result__title">餐券已生成</div>
-        <div class="result__sub">
-          共 {{ result.peopleCount }} 人 · 有效期至 {{ formatDate(new Date(result.expireAt)) }}
-        </div>
+        <div class="result__sub">共 {{ result.peopleCount }} 人 · 有效期至 {{ formatDate(new Date(result.expireAt)) }}</div>
         <img :src="imageUrl" class="result__img" alt="餐券" />
-        <div class="result__hint">长按上方图片保存,或直接发送给客户(微信中请长按识别/保存为图片)</div>
+        <div class="result__hint">长按图片保存后发送给客户(微信中可长按保存/转发)</div>
         <div class="result__actions">
           <van-button v-if="canShare" type="primary" block round @click="shareImage">分享图片</van-button>
           <van-button plain block round @click="showResult = false">完成</van-button>
         </div>
+      </div>
+    </van-popup>
+
+    <!-- 重发图片 -->
+    <van-popup
+      v-model:show="showRegen"
+      position="bottom"
+      round
+      closeable
+      :close-on-click-overlay="false"
+      :style="{ maxHeight: '92%' }"
+    >
+      <div v-if="regenInfo" class="result">
+        <div class="result__title">餐券图片</div>
+        <div class="result__sub">共 {{ regenInfo.peopleCount }} 人 · {{ regenInfo.voucherNo }}</div>
+        <img :src="regenImage" class="result__img" alt="餐券" />
+        <div class="result__hint">长按图片保存后发送给客户</div>
+        <van-button type="primary" block round @click="showRegen = false">完成</van-button>
       </div>
     </van-popup>
   </div>
@@ -187,32 +358,216 @@ async function shareImage(): Promise<void> {
 <style scoped lang="scss">
 .voucher-issue {
   min-height: 100vh;
-  background: #f5f6f8;
-  padding-bottom: 24px;
+  background: #f4f5f7;
+  padding-bottom: 28px;
 }
 
 .body {
-  padding: 16px;
+  padding: 14px 14px 0;
 }
 
 .center-tip {
-  padding: 40px 0;
+  padding: 48px 0;
   text-align: center;
   color: #969799;
   font-size: 14px;
 }
 
-.card {
-  background: #fff;
-  border-radius: 14px;
-  overflow: hidden;
+.hero {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 16px;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(135deg, #ff8f45 0%, #ff6b2c 100%);
+  box-shadow: 0 8px 20px rgba(255, 107, 44, 0.22);
+
+  &__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  &__text {
+    h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      line-height: 1.5;
+      opacity: 0.92;
+    }
+  }
 }
 
-.tips {
-  margin: 14px 4px 20px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: #969799;
+.card {
+  margin-top: 14px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2329;
+
+  em {
+    margin-left: auto;
+    font-style: normal;
+    font-size: 12px;
+    font-weight: 400;
+    color: #969799;
+  }
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 6px;
+
+  &__item {
+    width: 46px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid #e5e6eb;
+    background: #fafbfc;
+    color: #1f2329;
+    font-size: 16px;
+    font-weight: 600;
+    transition: all 0.15s;
+
+    &.is-active {
+      border-color: #ff6b2c;
+      background: #fff3ec;
+      color: #ff6b2c;
+      box-shadow: 0 2px 8px rgba(255, 107, 44, 0.18);
+    }
+  }
+}
+
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border: none;
+  border-top: 1px solid #f2f3f5;
+  background: transparent;
+  font-size: 14px;
+
+  &__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #1f2329;
+  }
+
+  &__value {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: #646a73;
+  }
+}
+
+.remark {
+  padding-left: 0;
+  padding-right: 0;
+  border-top: 1px solid #f2f3f5;
+}
+
+.submit {
+  margin-top: 16px;
+  height: 46px;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.records {
+  margin-top: 22px;
+
+  &__title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1f2329;
+    margin: 0 4px 10px;
+  }
+}
+
+.rec {
+  background: #fff;
+  border-radius: 14px;
+  padding: 14px;
+  margin-top: 10px;
+
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  &__no {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1f2329;
+    letter-spacing: 0.4px;
+    word-break: break-all;
+  }
+
+  &__status {
+    flex-shrink: 0;
+    font-size: 12px;
+    padding: 2px 10px;
+    border-radius: 999px;
+
+    &.is-ok {
+      background: #e8f7ee;
+      color: #07c160;
+    }
+    &.is-info {
+      background: #eef3ff;
+      color: #0065fd;
+    }
+    &.is-muted {
+      background: #f2f3f5;
+      color: #969799;
+    }
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 12px;
+    color: #646a73;
+    margin-top: 4px;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
 }
 
 .result {

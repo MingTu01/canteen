@@ -6,15 +6,10 @@ import { showImagePreview } from 'vant'
 import {
   Megaphone,
   UtensilsCrossed,
-  Ticket,
-  ScanLine,
-  ClipboardList,
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { useBrandingStore } from '@/stores/branding'
 import { getStoreNotifications } from '@/api/notification'
-import { getMyVoucherPermissions } from '@/api/voucher'
-import type { VoucherPermissions } from '@/api/voucher'
 import { formatDate } from '@/composables/useFormat'
 import { getCachedImage } from '@/utils/imageCache'
 import type { Notification } from '@/api/types'
@@ -33,9 +28,6 @@ const notifications = ref<Notification[]>([])
 
 /** 加载状态 */
 const notificationLoading = ref(true)
-
-/** 餐券权限(派发/核销入口,按员工权限显示) */
-const voucherPerms = ref<VoucherPermissions | null>(null)
 
 /** 标记首次挂载,避免 onMounted + onActivated 双重触发重复请求 */
 let firstMount = true
@@ -293,17 +285,10 @@ onMounted(async () => {
   const storeId = authStore.storeId
   if (!storeId) return
 
-  // 并行拉取:品牌信息(秒开缓存)、通知、餐券权限
+  // 并行拉取:品牌信息(秒开缓存)、通知
   await Promise.all([
     brandingStore.fetchBranding(storeId),
     loadNotifications(storeId),
-    getMyVoucherPermissions()
-      .then((p) => {
-        voucherPerms.value = p
-      })
-      .catch(() => {
-        voucherPerms.value = null
-      }),
   ])
 })
 
@@ -440,54 +425,6 @@ onUnmounted(() => {
             </div>
             <p class="home__notice-date">{{ formatDate(item.createdAt || item.startDate) }}</p>
           </div>
-        </div>
-      </section>
-
-      <!-- 用餐资格派发/核销入口(按员工权限显示) -->
-      <section
-        v-if="voucherPerms && (voucherPerms.canIssue || voucherPerms.canVerify)"
-        class="home__section"
-      >
-        <div class="home__section-header">
-          <h2 class="home__section-title">用餐资格</h2>
-        </div>
-        <div class="home__voucher-entries">
-          <button
-            v-if="voucherPerms.canIssue"
-            type="button"
-            class="home__voucher-entry"
-            @click="go('/voucher/issue')"
-          >
-            <span class="home__voucher-icon"><Ticket :size="20" :stroke-width="2" /></span>
-            <span class="home__voucher-text">
-              <span class="home__voucher-title">派发餐券</span>
-              <span class="home__voucher-desc">为来访客户派发用餐资格</span>
-            </span>
-          </button>
-          <button
-            v-if="voucherPerms.canVerify"
-            type="button"
-            class="home__voucher-entry"
-            @click="go('/voucher/redeem')"
-          >
-            <span class="home__voucher-icon"><ScanLine :size="20" :stroke-width="2" /></span>
-            <span class="home__voucher-text">
-              <span class="home__voucher-title">核销餐券</span>
-              <span class="home__voucher-desc">扫码核销客户餐券</span>
-            </span>
-          </button>
-          <button
-            v-if="voucherPerms.canIssue"
-            type="button"
-            class="home__voucher-entry"
-            @click="go('/voucher/my-issued')"
-          >
-            <span class="home__voucher-icon"><ClipboardList :size="20" :stroke-width="2" /></span>
-            <span class="home__voucher-text">
-              <span class="home__voucher-title">我的派发</span>
-              <span class="home__voucher-desc">查看 / 重发 / 作废</span>
-            </span>
-          </button>
         </div>
       </section>
 
@@ -846,61 +783,6 @@ onUnmounted(() => {
 
   &__notice-date {
     margin: 6px 0 0;
-    font-size: 12px;
-    color: $brand-muted-foreground;
-  }
-
-  // ============ 用餐资格入口 ============
-  &__voucher-entries {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  &__voucher-entry {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 14px 16px;
-    background: $brand-card;
-    border: 1px solid $brand-border;
-    border-radius: 16px;
-    text-align: left;
-    cursor: pointer;
-    transition: opacity 0.15s ease;
-
-    &:active {
-      opacity: 0.6;
-    }
-  }
-
-  &__voucher-icon {
-    flex-shrink: 0;
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-    background: rgba(0, 101, 253, 0.08);
-    color: $brand-primary;
-  }
-
-  &__voucher-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  &__voucher-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: $brand-card-foreground;
-  }
-
-  &__voucher-desc {
     font-size: 12px;
     color: $brand-muted-foreground;
   }

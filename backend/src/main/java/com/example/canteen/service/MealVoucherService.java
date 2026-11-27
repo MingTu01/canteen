@@ -62,6 +62,10 @@ public class MealVoucherService {
     private static final String KEY_QR_X = "voucher_qr_x";
     private static final String KEY_QR_Y = "voucher_qr_y";
     private static final String KEY_QR_SIZE = "voucher_qr_size";
+    private static final String KEY_QR_STYLE = "voucher_qr_style";
+    private static final String KEY_QR_DARK = "voucher_qr_dark_color";
+    private static final String KEY_QR_LIGHT = "voucher_qr_light_color";
+    private static final String KEY_QR_LOGO = "voucher_qr_logo_url";
 
     private static final String DEF_ENABLED = "true";
     private static final String DEF_MAX_PEOPLE = "10";
@@ -70,6 +74,10 @@ public class MealVoucherService {
     private static final String DEF_QR_X = "0.34";
     private static final String DEF_QR_Y = "0.42";
     private static final String DEF_QR_SIZE = "0.32";
+    private static final String DEF_QR_STYLE = "rounded";
+    private static final String DEF_QR_DARK = "#1F2329";
+    private static final String DEF_QR_LIGHT = "#FFFFFF";
+    private static final String DEF_QR_LOGO = "";
 
     private final MealVoucherMapper voucherMapper;
     private final MealVoucherStaffMapper staffMapper;
@@ -105,6 +113,10 @@ public class MealVoucherService {
         map.put("qrX", parseDouble(readConfig(storeId, KEY_QR_X, DEF_QR_X), 0.34));
         map.put("qrY", parseDouble(readConfig(storeId, KEY_QR_Y, DEF_QR_Y), 0.42));
         map.put("qrSize", parseDouble(readConfig(storeId, KEY_QR_SIZE, DEF_QR_SIZE), 0.32));
+        map.put("qrStyle", readConfig(storeId, KEY_QR_STYLE, DEF_QR_STYLE));
+        map.put("qrDarkColor", readConfig(storeId, KEY_QR_DARK, DEF_QR_DARK));
+        map.put("qrLightColor", readConfig(storeId, KEY_QR_LIGHT, DEF_QR_LIGHT));
+        map.put("qrLogoUrl", readConfig(storeId, KEY_QR_LOGO, DEF_QR_LOGO));
         return map;
     }
 
@@ -135,6 +147,29 @@ public class MealVoucherService {
         if (dto.getQrSize() != null) {
             upsertStoreConfig(storeId, KEY_QR_SIZE, String.valueOf(clamp01(dto.getQrSize())));
         }
+        if (dto.getQrStyle() != null) {
+            String style = dto.getQrStyle().trim();
+            if (!Set.of("square", "rounded", "dots", "classy", "classy-rounded", "extra-rounded").contains(style)) {
+                throw new BusinessException("不支持的二维码样式");
+            }
+            upsertStoreConfig(storeId, KEY_QR_STYLE, style);
+        }
+        if (dto.getQrDarkColor() != null) {
+            upsertStoreConfig(storeId, KEY_QR_DARK, normalizeColor(dto.getQrDarkColor(), "#1F2329"));
+        }
+        if (dto.getQrLightColor() != null) {
+            upsertStoreConfig(storeId, KEY_QR_LIGHT, normalizeColor(dto.getQrLightColor(), "#FFFFFF"));
+        }
+        if (dto.getQrLogoUrl() != null) {
+            upsertStoreConfig(storeId, KEY_QR_LOGO, dto.getQrLogoUrl().trim());
+        }
+    }
+
+    private String normalizeColor(String raw, String fallback) {
+        String v = raw == null ? "" : raw.trim();
+        if (v.matches("^#[0-9a-fA-F]{6}$")) return v.toUpperCase();
+        if (v.matches("^#[0-9a-fA-F]{3}$")) return v.toUpperCase();
+        return fallback;
     }
 
     // ==================== 派发员/核销员权限 ====================
@@ -324,6 +359,10 @@ public class MealVoucherService {
         result.put("qrX", cfg.get("qrX"));
         result.put("qrY", cfg.get("qrY"));
         result.put("qrSize", cfg.get("qrSize"));
+        result.put("qrStyle", cfg.get("qrStyle"));
+        result.put("qrDarkColor", cfg.get("qrDarkColor"));
+        result.put("qrLightColor", cfg.get("qrLightColor"));
+        result.put("qrLogoUrl", cfg.get("qrLogoUrl"));
         return result;
     }
 

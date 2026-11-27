@@ -101,9 +101,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/voucher/my-issued',
-    name: 'VoucherMyIssued',
-    component: () => import('@/views/voucher/VoucherMyIssued.vue'),
-    meta: { requiresAuth: true, hideTabbar: true, title: '我的派发' },
+    redirect: '/voucher/issue',
   },
   {
     path: '/:pathMatch(.*)*',
