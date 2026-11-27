@@ -401,15 +401,15 @@ INSERT INTO department (store_id, name, parent_id) VALUES
 (1, '技术部', 0), (1, '市场部', 0), (1, '人事部', 0),
 (2, '研发部', 0), (2, '运维部', 0);
 
--- D7 密码哈希统一为 123456 的 BCrypt 哈希
--- 密码: 123456 (BCrypt加密)
+-- D7 密码哈希统一为 12345678 的 BCrypt 哈希
+-- 密码: 12345678 (BCrypt加密)
 -- phone 字段:基于卡号生成,用于 H5 手机号登录测试(CARD001 -> 13800000001)
 INSERT INTO employee (store_id, card_no, phone, name, department_id, balance, password, is_deleted) VALUES
-(1, 'CARD001', '13800000001', '张明', 1, 500.00, '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', 0),
-(1, 'CARD002', '13800000002', '李娜', 1, 300.00, '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', 0),
-(1, 'CARD003', '13800000003', '王磊', 2, 200.00, '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', 0),
-(1, 'CARD004', '13800000004', '赵敏', 3, 800.00, '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', 0),
-(2, 'CARD005', '13800000005', '陈静', 4, 400.00, '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', 0);
+(1, 'CARD001', '13800000001', '张明', 1, 500.00, '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', 0),
+(1, 'CARD002', '13800000002', '李娜', 1, 300.00, '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', 0),
+(1, 'CARD003', '13800000003', '王磊', 2, 200.00, '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', 0),
+(1, 'CARD004', '13800000004', '赵敏', 3, 800.00, '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', 0),
+(2, 'CARD005', '13800000005', '陈静', 4, 400.00, '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', 0);
 
 INSERT INTO dish (store_id, name, price, image, category, meal_types, stock, max_per_order, is_deleted) VALUES
 (1, '红烧排骨', 15.00, 'https://images.unsplash.com/photo-1525755662778-989d0524087e?w=400&q=80', '荤菜', '2,3', 100, 5, 0),
@@ -539,11 +539,11 @@ INSERT INTO notification (store_id, title, content, image_url, type, status) VAL
 (1, '中秋节活动预告', '中秋节食堂将推出月饼DIY活动，欢迎大家参与。当日午餐赠送月饼一个。', 'https://images.unsplash.com/photo-1606312619070-d48b4c652a52?w=600&q=80', 2, 1),
 (1, '食堂满意度调查', '为提升服务质量，请大家参与食堂满意度调查，您的意见对我们很重要。', 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&q=80', 2, 1);
 
--- D7 密码哈希统一为 123456 的 BCrypt 哈希
+-- D7 密码哈希统一为 12345678 的 BCrypt 哈希
 INSERT INTO admin (username, password, name, store_id, role) VALUES
-('admin', '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', '超级管理员', 0, 1),
-('store1', '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', '总部管理员', 1, 2),
-('store2', '$2b$10$ZYbFA3pByvcxS1/wrlSDP.i8ElgaAIyviU5Pp26Ev8PVJcM2GOMaC', '科技园管理员', 2, 2);
+('admin', '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', '超级管理员', 0, 1),
+('store1', '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', '总部管理员', 1, 2),
+('store2', '$2b$10$9VcQ.VwsQWC69TOUBFQuNuvhI/CsH/xiO0uEYIQtuvcRrHFcSgGY.', '科技园管理员', 2, 2);
 
 INSERT INTO sys_config (config_key, config_value, description) VALUES
 ('system_version', '1.1.0', '系统版本号'),
