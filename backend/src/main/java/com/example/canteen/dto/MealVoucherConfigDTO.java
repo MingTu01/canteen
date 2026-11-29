@@ -31,4 +31,20 @@ public class MealVoucherConfigDTO {
     private String codeBgColor;
     /** 券码文字颜色(#RRGGBB) */
     private String codeTextColor;
+    /** 人数文字左上角 X(占背景图宽度比例) */
+    private Double peopleX;
+    /** 人数文字左上角 Y(占背景图高度比例) */
+    private Double peopleY;
+    /** 人数文字字号(占背景图宽度比例) */
+    private Double peopleFont;
+    /** 人数文字颜色 */
+    private String peopleColor;
+    /** 人数文字底色(支持 transparent) */
+    private String peopleBgColor;
+    /** 券码文字左上角 X */
+    private Double codeX;
+    /** 券码文字左上角 Y */
+    private Double codeY;
+    /** 券码文字字号(占背景图宽度比例) */
+    private Double codeFont;
 }

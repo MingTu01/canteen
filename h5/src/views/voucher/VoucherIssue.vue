@@ -119,6 +119,14 @@ async function submit(): Promise<void> {
       peopleCount: r.peopleCount,
       codeBgColor: r.codeBgColor,
       codeTextColor: r.codeTextColor,
+      peopleX: r.peopleX,
+      peopleY: r.peopleY,
+      peopleFont: r.peopleFont,
+      peopleColor: r.peopleColor,
+      peopleBgColor: r.peopleBgColor,
+      codeX: r.codeX,
+      codeY: r.codeY,
+      codeFont: r.codeFont,
     })
     showResult.value = true
     showSuccessToast('餐券已生成')
@@ -230,6 +238,14 @@ async function regen(r: VoucherRecord): Promise<void> {
       peopleCount: info.peopleCount,
       codeBgColor: info.codeBgColor,
       codeTextColor: info.codeTextColor,
+      peopleX: info.peopleX,
+      peopleY: info.peopleY,
+      peopleFont: info.peopleFont,
+      peopleColor: info.peopleColor,
+      peopleBgColor: info.peopleBgColor,
+      codeX: info.codeX,
+      codeY: info.codeY,
+      codeFont: info.codeFont,
     })
     showRegen.value = true
   } catch (err) {

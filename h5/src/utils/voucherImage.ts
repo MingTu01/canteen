@@ -22,6 +22,14 @@ export interface ComposeOptions {
   peopleCount?: number
   codeBgColor?: string
   codeTextColor?: string
+  peopleX?: number
+  peopleY?: number
+  peopleFont?: number
+  peopleColor?: string
+  peopleBgColor?: string
+  codeX?: number
+  codeY?: number
+  codeFont?: number
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>()
@@ -73,71 +81,77 @@ export async function composeVoucherImage(opts: ComposeOptions): Promise<string>
   const qrTop = Math.round(opts.qrY * H)
   ctx.drawImage(qrCanvas, qrLeft, qrTop, qrPx, qrPx)
 
-  // 券码文字与后台预览保持一致:与二维码同宽、紧贴二维码下方(空间不足则上方)
+  // 人数与券码各自独立定位、字号与颜色
   if (opts.voucherNo) {
-    drawCodeBadge(
-      ctx,
-      H,
-      qrLeft,
-      qrTop,
-      qrPx,
-      opts.voucherNo,
-      opts.peopleCount || 1,
-      opts.codeBgColor || 'transparent',
-      opts.codeTextColor || '#1F2329',
-    )
+    drawTextBlock(ctx, {
+      x: (opts.peopleX ?? 0.34) * W,
+      y: (opts.peopleY ?? 0.75) * H,
+      fontSize: Math.max(10, Math.round((opts.peopleFont ?? 0.055) * W)),
+      text: `${opts.peopleCount || 1} 人用餐`,
+      color: opts.peopleColor || '#1F2329',
+      bg: opts.peopleBgColor || 'transparent',
+      weight: 700,
+      canvasW: W,
+      canvasH: H,
+    })
+    drawTextBlock(ctx, {
+      x: (opts.codeX ?? 0.34) * W,
+      y: (opts.codeY ?? 0.83) * H,
+      fontSize: Math.max(9, Math.round((opts.codeFont ?? 0.038) * W)),
+      text: `券码 ${opts.voucherNo}`,
+      color: opts.codeTextColor || '#1F2329',
+      bg: opts.codeBgColor || 'transparent',
+      weight: 500,
+      canvasW: W,
+      canvasH: H,
+    })
   }
   return canvas.toDataURL('image/png')
 }
 
-function drawCodeBadge(
-  ctx: CanvasRenderingContext2D,
-  H: number,
-  qrLeft: number,
-  qrTop: number,
-  qrPx: number,
-  voucherNo: string,
-  peopleCount: number,
-  bgColor: string,
-  textColor: string,
-): void {
-  const fs = Math.max(10, Math.round(qrPx * 0.085))
-  const fs2 = Math.round(fs * 0.82)
-  const padX = Math.round(fs * 0.45)
-  const padY = Math.round(fs * 0.35)
-  const gapLine = Math.round(fs * 0.15)
-  const line1H = Math.round(fs * 1.25)
-  const line2H = Math.round(fs2 * 1.25)
-  const blockH = padY * 2 + line1H + gapLine + line2H
-  const gapQr = Math.round(qrPx * 0.06)
+interface TextBlockOptions {
+  x: number
+  y: number
+  fontSize: number
+  text: string
+  color: string
+  bg: string
+  weight: number
+  canvasW: number
+  canvasH: number
+}
 
-  let top = qrTop + qrPx + gapQr
-  if (top + blockH > H - 4) top = qrTop - gapQr - blockH
-  top = Math.max(4, Math.min(H - blockH - 4, top))
-
-  const boxW = qrPx
-  const cx = qrLeft + boxW / 2
+/** 绘制单个文字块(左上角定位,可选底色,超宽自动缩字号) */
+function drawTextBlock(ctx: CanvasRenderingContext2D, o: TextBlockOptions): void {
+  const font = (size: number) => `${o.weight} ${size}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
+  let fs = o.fontSize
+  ctx.font = font(fs)
+  const maxW = o.canvasW - 8
+  if (ctx.measureText(o.text).width > maxW) {
+    fs = Math.max(8, Math.floor(fs * (maxW / ctx.measureText(o.text).width)))
+    ctx.font = font(fs)
+  }
+  const padX = Math.round(fs * 0.35)
+  const padY = Math.round(fs * 0.22)
+  const textW = ctx.measureText(o.text).width
+  const boxW = textW + padX * 2
+  const boxH = fs * 1.3 + padY * 2
+  let x = o.x
+  let y = o.y
+  if (x + boxW > o.canvasW - 4) x = Math.max(4, o.canvasW - 4 - boxW)
+  if (y + boxH > o.canvasH - 4) y = Math.max(4, o.canvasH - 4 - boxH)
 
   ctx.save()
-  if (bgColor && bgColor !== 'transparent') {
-    ctx.fillStyle = bgColor
-    roundRect(ctx, qrLeft, top, boxW, blockH, Math.min(12, Math.round(fs * 0.5)))
+  if (o.bg && o.bg !== 'transparent') {
+    ctx.fillStyle = o.bg
+    roundRect(ctx, x, y, boxW, boxH, Math.round(fs * 0.35))
     ctx.fill()
   }
-  ctx.textAlign = 'center'
+  ctx.fillStyle = o.color
+  ctx.font = font(fs)
+  ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = textColor
-  ctx.font = `700 ${fs}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
-  ctx.fillText(`${peopleCount} 人用餐`, cx, top + padY + line1H / 2)
-  ctx.globalAlpha = 0.7
-  ctx.font = `500 ${fs2}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
-  const codeLabel = `券码 ${voucherNo}`
-  // 文字过长时按可用宽度收缩,避免溢出背景图
-  const maxW = boxW - padX * 2
-  if (maxW > 0 && ctx.measureText(codeLabel).width > maxW) {
-    ctx.font = `500 ${Math.max(8, Math.floor(fs2 * (maxW / ctx.measureText(codeLabel).width)))}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
-  }
-  ctx.fillText(codeLabel, cx, top + padY + line1H + gapLine + line2H / 2)
+  ctx.fillText(o.text, x + padX, y + boxH / 2)
   ctx.restore()
 }
 

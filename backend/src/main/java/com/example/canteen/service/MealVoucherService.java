@@ -68,6 +68,14 @@ public class MealVoucherService {
     private static final String KEY_QR_LOGO = "voucher_qr_logo_url";
     private static final String KEY_CODE_BG = "voucher_code_bg_color";
     private static final String KEY_CODE_TEXT = "voucher_code_text_color";
+    private static final String KEY_PEOPLE_X = "voucher_people_x";
+    private static final String KEY_PEOPLE_Y = "voucher_people_y";
+    private static final String KEY_PEOPLE_FONT = "voucher_people_font";
+    private static final String KEY_PEOPLE_COLOR = "voucher_people_color";
+    private static final String KEY_PEOPLE_BG = "voucher_people_bg_color";
+    private static final String KEY_CODE_X = "voucher_code_x";
+    private static final String KEY_CODE_Y = "voucher_code_y";
+    private static final String KEY_CODE_FONT = "voucher_code_font";
 
     private static final String DEF_ENABLED = "true";
     private static final String DEF_MAX_PEOPLE = "10";
@@ -82,6 +90,14 @@ public class MealVoucherService {
     private static final String DEF_QR_LOGO = "";
     private static final String DEF_CODE_BG = "transparent";
     private static final String DEF_CODE_TEXT = "#1F2329";
+    private static final String DEF_PEOPLE_X = "0.34";
+    private static final String DEF_PEOPLE_Y = "0.75";
+    private static final String DEF_PEOPLE_FONT = "0.055";
+    private static final String DEF_PEOPLE_COLOR = "#1F2329";
+    private static final String DEF_PEOPLE_BG = "transparent";
+    private static final String DEF_CODE_X = "0.34";
+    private static final String DEF_CODE_Y = "0.83";
+    private static final String DEF_CODE_FONT = "0.038";
 
     private final MealVoucherMapper voucherMapper;
     private final MealVoucherStaffMapper staffMapper;
@@ -123,6 +139,14 @@ public class MealVoucherService {
         map.put("qrLogoUrl", readConfig(storeId, KEY_QR_LOGO, DEF_QR_LOGO));
         map.put("codeBgColor", readConfig(storeId, KEY_CODE_BG, DEF_CODE_BG));
         map.put("codeTextColor", readConfig(storeId, KEY_CODE_TEXT, DEF_CODE_TEXT));
+        map.put("peopleX", parseDouble(readConfig(storeId, KEY_PEOPLE_X, DEF_PEOPLE_X), 0.34));
+        map.put("peopleY", parseDouble(readConfig(storeId, KEY_PEOPLE_Y, DEF_PEOPLE_Y), 0.75));
+        map.put("peopleFont", parseDouble(readConfig(storeId, KEY_PEOPLE_FONT, DEF_PEOPLE_FONT), 0.055));
+        map.put("peopleColor", readConfig(storeId, KEY_PEOPLE_COLOR, DEF_PEOPLE_COLOR));
+        map.put("peopleBgColor", readConfig(storeId, KEY_PEOPLE_BG, DEF_PEOPLE_BG));
+        map.put("codeX", parseDouble(readConfig(storeId, KEY_CODE_X, DEF_CODE_X), 0.34));
+        map.put("codeY", parseDouble(readConfig(storeId, KEY_CODE_Y, DEF_CODE_Y), 0.83));
+        map.put("codeFont", parseDouble(readConfig(storeId, KEY_CODE_FONT, DEF_CODE_FONT), 0.038));
         return map;
     }
 
@@ -142,7 +166,7 @@ public class MealVoucherService {
             upsertStoreConfig(storeId, KEY_DEFAULT_DAYS, String.valueOf(v));
         }
         if (dto.getTemplateImageUrl() != null) {
-            upsertStoreConfig(storeId, KEY_TEMPLATE, dto.getTemplateImageUrl());
+            upsertStoreConfig(storeId, KEY_TEMPLATE, normalizeImageUrl(dto.getTemplateImageUrl()));
         }
         if (dto.getQrX() != null) {
             upsertStoreConfig(storeId, KEY_QR_X, String.valueOf(clamp01(dto.getQrX())));
@@ -167,13 +191,37 @@ public class MealVoucherService {
             upsertStoreConfig(storeId, KEY_QR_LIGHT, normalizeColor(dto.getQrLightColor(), "#FFFFFF"));
         }
         if (dto.getQrLogoUrl() != null) {
-            upsertStoreConfig(storeId, KEY_QR_LOGO, dto.getQrLogoUrl().trim());
+            upsertStoreConfig(storeId, KEY_QR_LOGO, normalizeImageUrl(dto.getQrLogoUrl()));
         }
         if (dto.getCodeBgColor() != null) {
             upsertStoreConfig(storeId, KEY_CODE_BG, normalizeColor(dto.getCodeBgColor(), DEF_CODE_BG));
         }
         if (dto.getCodeTextColor() != null) {
             upsertStoreConfig(storeId, KEY_CODE_TEXT, normalizeColor(dto.getCodeTextColor(), DEF_CODE_TEXT));
+        }
+        if (dto.getPeopleX() != null) {
+            upsertStoreConfig(storeId, KEY_PEOPLE_X, String.valueOf(clamp01(dto.getPeopleX())));
+        }
+        if (dto.getPeopleY() != null) {
+            upsertStoreConfig(storeId, KEY_PEOPLE_Y, String.valueOf(clamp01(dto.getPeopleY())));
+        }
+        if (dto.getPeopleFont() != null) {
+            upsertStoreConfig(storeId, KEY_PEOPLE_FONT, String.valueOf(clamp01(dto.getPeopleFont())));
+        }
+        if (dto.getPeopleColor() != null) {
+            upsertStoreConfig(storeId, KEY_PEOPLE_COLOR, normalizeColor(dto.getPeopleColor(), DEF_PEOPLE_COLOR));
+        }
+        if (dto.getPeopleBgColor() != null) {
+            upsertStoreConfig(storeId, KEY_PEOPLE_BG, normalizeColor(dto.getPeopleBgColor(), DEF_PEOPLE_BG));
+        }
+        if (dto.getCodeX() != null) {
+            upsertStoreConfig(storeId, KEY_CODE_X, String.valueOf(clamp01(dto.getCodeX())));
+        }
+        if (dto.getCodeY() != null) {
+            upsertStoreConfig(storeId, KEY_CODE_Y, String.valueOf(clamp01(dto.getCodeY())));
+        }
+        if (dto.getCodeFont() != null) {
+            upsertStoreConfig(storeId, KEY_CODE_FONT, String.valueOf(clamp01(dto.getCodeFont())));
         }
     }
 
@@ -183,6 +231,19 @@ public class MealVoucherService {
         if (v.matches("^#[0-9a-fA-F]{6}$")) return v.toUpperCase();
         if (v.matches("^#[0-9a-fA-F]{3}$")) return v.toUpperCase();
         return fallback;
+    }
+
+    /**
+     * 只存 /uploads/ 原始路径。
+     * 前端拿到的 URL 会被响应序列化器附加 sig/exp(以及上传时的 v 版本号),
+     * 若原样存回,sig 过期后图片将无法再次签名。
+     */
+    private String normalizeImageUrl(String raw) {
+        if (raw == null) return null;
+        String v = raw.trim();
+        if (!v.startsWith("/uploads/")) return v;
+        int q = v.indexOf('?');
+        return q >= 0 ? v.substring(0, q) : v;
     }
 
     // ==================== 派发员/核销员权限 ====================
@@ -378,6 +439,14 @@ public class MealVoucherService {
         result.put("qrLogoUrl", cfg.get("qrLogoUrl"));
         result.put("codeBgColor", cfg.get("codeBgColor"));
         result.put("codeTextColor", cfg.get("codeTextColor"));
+        result.put("peopleX", cfg.get("peopleX"));
+        result.put("peopleY", cfg.get("peopleY"));
+        result.put("peopleFont", cfg.get("peopleFont"));
+        result.put("peopleColor", cfg.get("peopleColor"));
+        result.put("peopleBgColor", cfg.get("peopleBgColor"));
+        result.put("codeX", cfg.get("codeX"));
+        result.put("codeY", cfg.get("codeY"));
+        result.put("codeFont", cfg.get("codeFont"));
         return result;
     }
 

@@ -781,10 +781,16 @@ function fmt(t?: string): string {
 }
 
 .float-card {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
+  position: fixed;
+  left: 50%;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  width: min(calc(100vw - 24px), 406px);
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   background: #fff;
   border-radius: 14px;
   padding: 12px 14px;
@@ -950,6 +956,6 @@ function fmt(t?: string): string {
 .float-enter-from,
 .float-leave-to {
   opacity: 0;
-  transform: translateY(14px);
+  transform: translate(-50%, calc(-50% + 14px));
 }
 </style>
