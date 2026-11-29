@@ -63,6 +63,15 @@ const zoomLevel = ref(1)
 const zoomCapMax = ref(1)
 const cssZoom = ref(1)
 const zoomSupported = ref(false)
+
+// 软件变焦:裁剪画面中心区域后再送识别,是真实提升识别效果(不依赖设备变焦能力)
+const roiReader = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 250 })
+const roiCanvas = document.createElement('canvas')
+const ROI_STEPS = [1, 0.72, 0.5]
+let roiTimer: number | null = null
+let roiCrop = 1
+let roiStepIndex = 0
+let roiLastHitAt = Date.now()
 let countdownTimer: number | null = null
 let hideTimer: number | null = null
 let lastScanCode = ''
@@ -136,7 +145,60 @@ async function startCamera(): Promise<void> {
   } finally {
     starting.value = false
   }
-  if (cameraStarted.value) void setupTrack()
+  if (cameraStarted.value) {
+    startRoiLoop()
+    void setupTrack()
+  }
+}
+
+/** 独立识别循环:取画面中心区域放大后识别,弱设备/远距离也能扫到 */
+function startRoiLoop(): void {
+  stopRoiLoop()
+  roiCrop = 1
+  roiStepIndex = 0
+  roiLastHitAt = Date.now()
+  cssZoom.value = 1
+  roiTimer = window.setInterval(() => void decodeRoi(), 220)
+}
+
+function stopRoiLoop(): void {
+  if (roiTimer) {
+    window.clearInterval(roiTimer)
+    roiTimer = null
+  }
+}
+
+function decodeRoi(): void {
+  const video = videoEl.value
+  if (!video || !video.videoWidth) return
+  if (processing.value || card.value) return
+  // 设备支持硬件变焦时画面本身已被放大,无需再裁切
+  if (zoomSupported.value && zoomLevel.value > 1.2) return
+  // 2.5 秒没扫到就逐级收紧取景区域(真实裁切,越近越清晰)
+  if (Date.now() - roiLastHitAt > 2500 && roiStepIndex < ROI_STEPS.length - 1) {
+    roiStepIndex += 1
+    roiCrop = ROI_STEPS[roiStepIndex]
+    cssZoom.value = Number((1 / roiCrop).toFixed(2))
+  }
+  const vw = video.videoWidth
+  const vh = video.videoHeight
+  const size = Math.floor(Math.min(vw, vh) * roiCrop)
+  if (size <= 0) return
+  const sx = Math.floor((vw - size) / 2)
+  const sy = Math.floor((vh - size) / 2)
+  // 放大到 720~960,保证二维码模块有足够像素
+  const out = Math.min(960, Math.max(size, 720))
+  roiCanvas.width = out
+  roiCanvas.height = out
+  const ctx = roiCanvas.getContext('2d')
+  if (!ctx) return
+  ctx.drawImage(video, sx, sy, size, size, 0, 0, out, out)
+  try {
+    const result = roiReader.decodeFromCanvas(roiCanvas)
+    if (result) onDecoded(result.getText())
+  } catch {
+    /* 未识别到二维码,继续下一帧 */
+  }
 }
 
 /** 开启连续对焦 + 自动放大,并记录硬件变焦能力 */
@@ -197,6 +259,9 @@ async function toggleZoom(): Promise<void> {
     }
   }
   cssZoom.value = next
+  roiCrop = next > 1.2 ? 0.5 : 1
+  roiStepIndex = next > 1.2 ? ROI_STEPS.length - 1 : 0
+  roiLastHitAt = Date.now()
 }
 
 const videoStyle = computed(() => ({
@@ -211,6 +276,9 @@ function stopCamera(): void {
   }
   controls = null
   trackRef = null
+  stopRoiLoop()
+  roiCrop = 1
+  roiStepIndex = 0
   zoomLevel.value = 1
   zoomCapMax.value = 1
   zoomSupported.value = false
@@ -251,6 +319,7 @@ function onDecoded(raw: string): void {
   if (code === lastScanCode && now - lastScanAt < SAME_CODE_MS) return
   lastScanCode = code
   lastScanAt = now
+  roiLastHitAt = now
   void handleCode(code)
 }
 
