@@ -451,26 +451,32 @@ const menuItems: MenuItem[] = [
         <span>用餐服务</span>
         <small>客户用餐资格</small>
       </div>
-      <div class="profile__voucher-grid">
+      <div class="profile__voucher-list">
         <button
           v-if="voucherPerms.canIssue"
           type="button"
-          class="voucher-tile is-issue"
+          class="profile__voucher-item is-issue"
           @click="router.push('/voucher/issue')"
         >
-          <span class="voucher-tile__icon"><Ticket :size="22" /></span>
-          <span class="voucher-tile__title">派发餐券</span>
-          <span class="voucher-tile__desc">生成用餐二维码</span>
+          <span class="profile__voucher-icon"><Ticket :size="20" /></span>
+          <span class="profile__voucher-text">
+            <strong>派发餐券</strong>
+            <small>为客户生成用餐二维码</small>
+          </span>
+          <ChevronRight :size="16" class="profile__voucher-chevron" />
         </button>
         <button
           v-if="voucherPerms.canVerify"
           type="button"
-          class="voucher-tile is-redeem"
+          class="profile__voucher-item is-redeem"
           @click="router.push('/voucher/redeem')"
         >
-          <span class="voucher-tile__icon"><ScanLine :size="22" /></span>
-          <span class="voucher-tile__title">核销餐券</span>
-          <span class="voucher-tile__desc">扫码或输入券码</span>
+          <span class="profile__voucher-icon"><ScanLine :size="20" /></span>
+          <span class="profile__voucher-text">
+            <strong>核销餐券</strong>
+            <small>扫码或输入券码核销</small>
+          </span>
+          <ChevronRight :size="16" class="profile__voucher-chevron" />
         </button>
       </div>
     </section>
@@ -839,69 +845,78 @@ const menuItems: MenuItem[] = [
   }
 }
 
-.profile__voucher-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-}
-
-.voucher-tile {
+.profile__voucher-list {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 14px;
+}
+
+.profile__voucher-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
   border: none;
-  border-radius: 14px;
+  background: none;
   text-align: left;
-  transition: transform 0.12s ease;
+  transition: opacity 0.12s ease;
+
+  & + & {
+    border-top: 1px solid #f2f4f7;
+  }
 
   &:active {
-    transform: scale(0.97);
+    opacity: 0.65;
   }
 
-  &__icon {
-    width: 38px;
-    height: 38px;
-    margin-bottom: 6px;
-    border-radius: 11px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #fff;
+  &.is-issue .profile__voucher-icon {
+    background: linear-gradient(135deg, #ff8f45, #ff6b2c);
+    box-shadow: 0 4px 10px rgba(255, 107, 44, 0.24);
   }
 
-  &__title {
-    font-size: 15px;
+  &.is-redeem .profile__voucher-icon {
+    background: linear-gradient(135deg, #4d8bff, #0065fd);
+    box-shadow: 0 4px 10px rgba(0, 101, 253, 0.2);
+  }
+}
+
+.profile__voucher-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+.profile__voucher-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    font-size: 14px;
     font-weight: 600;
     color: #1f2329;
   }
 
-  &__desc {
+  small {
     font-size: 11px;
     color: #8a919c;
   }
+}
 
-  &.is-issue {
-    background: linear-gradient(135deg, #fff6f1, #ffede2);
-
-    .voucher-tile__icon {
-      background: linear-gradient(135deg, #ff8f45, #ff6b2c);
-      box-shadow: 0 4px 10px rgba(255, 107, 44, 0.28);
-    }
-  }
-
-  &.is-redeem {
-    background: linear-gradient(135deg, #f2f6ff, #e8f0ff);
-
-    .voucher-tile__icon {
-      background: linear-gradient(135deg, #4d8bff, #0065fd);
-      box-shadow: 0 4px 10px rgba(0, 101, 253, 0.24);
-    }
-  }
+.profile__voucher-chevron {
+  flex-shrink: 0;
+  color: #c2c8d0;
 }
 
 .profile__menu {
+  margin-top: 12px;
   margin-bottom: 12px;
   background: $brand-card;
   border: 1px solid $brand-border;

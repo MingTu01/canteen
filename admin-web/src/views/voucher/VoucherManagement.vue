@@ -516,12 +516,12 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
               <p class="panel__tip">上传后在下方预览区拖动二维码调整位置。</p>
             </section>
 
-            <section class="panel panel--wide">
+            <section class="panel">
               <header class="panel__hd">
                 <div class="panel__icon is-violet"><QrCode :size="18" /></div>
                 <div>
                   <h3 class="panel__title">二维码</h3>
-                  <p class="panel__desc">调整尺寸、样式、颜色与居中 LOGO,左侧实时预览成品效果</p>
+                  <p class="panel__desc">尺寸、样式、颜色与 LOGO，下方实时预览成品</p>
                 </div>
               </header>
               <div class="qr-editor">
@@ -619,7 +619,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
               </div>
             </section>
 
-            <section class="panel panel--wide">
+            <section class="panel">
               <header class="panel__hd">
                 <div class="panel__icon is-green"><TypeIcon :size="18" /></div>
                 <div>
@@ -627,14 +627,13 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                   <p class="panel__desc">独立于二维码,控制「X 人用餐 / 券码」的底色与文字颜色</p>
                 </div>
               </header>
-              <div class="field-grid field-grid--3">
-                <div class="field">
-                  <label>背景</label>
-                  <div class="field__inline">
-                    <ElSwitch v-model="codeBgTransparent" />
-                    <span class="field__label">透明</span>
-                  </div>
+              <div class="set-list">
+                <div class="set-row">
+                  <div class="set-row__text"><span>透明背景</span><small>透出模板底图，适合浅色背景</small></div>
+                  <ElSwitch v-model="codeBgTransparent" />
                 </div>
+              </div>
+              <div class="field-grid code-colors">
                 <div class="field">
                   <label>文字底色</label>
                   <ElColorPicker
@@ -651,7 +650,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                   />
                 </div>
               </div>
-              <p class="panel__tip">透明背景会直接透出模板底图,适合浅色背景。</p>
+              <p class="panel__tip">券码文字与二维码同宽，固定在二维码下方；空间不足时自动翻到上方。</p>
             </section>
           </div>
 
@@ -853,7 +852,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .staff-grid {
@@ -875,10 +874,9 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   background: #fff;
   padding: 20px;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
-}
-
-.panel--wide {
-  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .panel__head {
@@ -989,16 +987,18 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
 
 .qr-editor {
   display: flex;
-  flex-wrap: wrap;
-  gap: 28px;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .qr-editor__preview {
-  width: 320px;
-  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .qr-editor__stage {
+  margin: 0 auto;
   position: relative;
   border: 1px solid #e4e7ec;
   border-radius: 12px;
@@ -1080,7 +1080,9 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 14px;
+  width: 320px;
+  max-width: 100%;
+  margin: 14px auto 0;
   font-size: 12px;
   color: #667085;
 
@@ -1096,21 +1098,22 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   margin: 6px 0 0;
   font-size: 12px;
   color: #98a2b3;
+  text-align: center;
 }
 
 .qr-editor__controls {
   flex: 1;
-  min-width: 320px;
+  min-width: 0;
 }
 
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px 24px;
+}
 
-  &--3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.code-colors {
+  margin-top: 10px;
 }
 
 .field {
