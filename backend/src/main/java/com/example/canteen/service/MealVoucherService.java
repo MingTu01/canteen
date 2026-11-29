@@ -462,6 +462,54 @@ public class MealVoucherService {
 
     // ==================== 校验 / 核销 ====================
 
+    /**
+     * H5 核销记录:按天汇总(默认今天)。
+     * 返回按派发员聚合的人数/张数,以及当天明细,0 点自然切换新的一天。
+     */
+    public Map<String, Object> dailyRedeemRecords(Long storeId, LocalDate date) {
+        LocalDate day = date == null ? LocalDate.now() : date;
+        LocalDateTime start = day.atStartOfDay();
+        LocalDateTime end = start.plusDays(1);
+        List<MealVoucher> list = voucherMapper.selectList(new LambdaQueryWrapper<MealVoucher>()
+                .eq(MealVoucher::getStoreId, storeId)
+                .eq(MealVoucher::getStatus, STATUS_REDEEMED)
+                .ge(MealVoucher::getRedeemedAt, start)
+                .lt(MealVoucher::getRedeemedAt, end)
+                .orderByAsc(MealVoucher::getRedeemedAt));
+        Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
+        List<Map<String, Object>> records = new ArrayList<>();
+        int totalPeople = 0;
+        for (MealVoucher v : list) {
+            int people = v.getPeopleCount() == null ? 0 : v.getPeopleCount();
+            totalPeople += people;
+            String issuer = v.getIssuerName() == null || v.getIssuerName().isBlank()
+                    ? "未知派发员" : v.getIssuerName();
+            Map<String, Object> g = groups.computeIfAbsent(issuer, k -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("issuerName", k);
+                m.put("people", 0);
+                m.put("count", 0);
+                return m;
+            });
+            g.put("people", (Integer) g.get("people") + people);
+            g.put("count", (Integer) g.get("count") + 1);
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("voucherNo", v.getVoucherNo());
+            r.put("issuerName", issuer);
+            r.put("peopleCount", people);
+            r.put("redeemedByName", v.getRedeemedByName());
+            r.put("redeemedAt", v.getRedeemedAt());
+            records.add(r);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("date", day.toString());
+        result.put("totalPeople", totalPeople);
+        result.put("totalCount", list.size());
+        result.put("groups", new ArrayList<>(groups.values()));
+        result.put("records", records);
+        return result;
+    }
+
     /** 扫码/手输 → 预览券信息(不改变状态) */
     public Map<String, Object> verify(Long storeId, String code) {
         MealVoucher v = resolveVoucher(storeId, code);

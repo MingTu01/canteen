@@ -13,6 +13,7 @@ import com.example.canteen.service.MealVoucherService;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -87,6 +88,17 @@ public class MealVoucherController {
             throw new SecurityException("无餐券核销权限");
         }
         return ApiResponse.success(voucherService.verify(emp.getStoreId(), dto.getCode()));
+    }
+
+    /** 核销记录:按天汇总(不传日期默认今天) */
+    @GetMapping("/records/daily")
+    public ApiResponse<Map<String, Object>> dailyRecords(@RequestParam(required = false) String date) {
+        Employee emp = currentEmployee();
+        if (!voucherService.hasPermission(emp.getStoreId(), emp.getId(), MealVoucherStaff.PERM_VERIFY)) {
+            throw new SecurityException("无餐券核销权限");
+        }
+        LocalDate d = (date == null || date.isBlank()) ? null : LocalDate.parse(date);
+        return ApiResponse.success(voucherService.dailyRedeemRecords(emp.getStoreId(), d));
     }
 
     /** 确认核销 */

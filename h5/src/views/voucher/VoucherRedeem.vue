@@ -4,8 +4,8 @@ import { useRouter } from 'vue-router'
 import { showFailToast, showSuccessToast } from 'vant'
 import { BrowserMultiFormatReader } from '@zxing/browser'
 import type { IScannerControls } from '@zxing/browser'
-import { getMyVoucherPermissions, redeemVoucher, verifyVoucher } from '@/api/voucher'
-import type { VoucherPermissions, VoucherPreview } from '@/api/voucher'
+import { getDailyRedeemRecords, getMyVoucherPermissions, redeemVoucher, verifyVoucher } from '@/api/voucher'
+import type { VoucherDailySummary, VoucherPermissions, VoucherPreview } from '@/api/voucher'
 import { isWechatBrowser, scanQrCode } from '@/utils/wechat'
 
 defineOptions({ name: 'VoucherRedeem' })
@@ -52,6 +52,12 @@ const countdown = ref(0)
 const history = ref<HistoryItem[]>([])
 const manualOpen = ref(false)
 const manualCode = ref('')
+// 扫码情况弹窗(默认今日,可选历史日期)
+const summaryOpen = ref(false)
+const calendarOpen = ref(false)
+const summaryLoading = ref(false)
+const summaryDate = ref(todayKey())
+const summary = ref<VoucherDailySummary | null>(null)
 
 const wx = isWechatBrowser()
 // 250ms 扫描一次,比默认 500ms 更快识别
@@ -72,6 +78,11 @@ let roiTimer: number | null = null
 let roiCrop = 1
 let roiStepIndex = 0
 let roiLastHitAt = Date.now()
+
+// 提示音:iOS 需在用户手势里解锁音频上下文
+let audioCtx: AudioContext | null = null
+let dayRollTimer: number | null = null
+let currentDay = todayKey()
 let countdownTimer: number | null = null
 let hideTimer: number | null = null
 let lastScanCode = ''
@@ -87,6 +98,20 @@ onMounted(async () => {
     loading.value = false
   }
   if (perms.value?.canVerify) {
+    void loadHistory()
+    // 0 点自动切到新的一天
+    dayRollTimer = window.setInterval(() => {
+      const key = todayKey()
+      if (key !== currentDay) {
+        currentDay = key
+        void loadHistory()
+        if (summaryOpen.value) {
+          summaryDate.value = key
+          void loadSummary()
+        }
+      }
+    }, 30000)
+    document.addEventListener('visibilitychange', onVisible)
     // 不自动开启摄像头:微信/浏览器要求由用户手势触发,否则会被静默拒绝
     if (!window.isSecureContext) {
       cameraError.value = '当前页面不是 HTTPS，浏览器会禁止调用摄像头'
@@ -102,7 +127,18 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   stopCamera()
   clearTimers()
+  if (dayRollTimer !== null) window.clearInterval(dayRollTimer)
+  document.removeEventListener('visibilitychange', onVisible)
 })
+
+function onVisible(): void {
+  if (document.visibilityState !== 'visible') return
+  const key = todayKey()
+  if (key !== currentDay) {
+    currentDay = key
+    void loadHistory()
+  }
+}
 
 async function startCamera(): Promise<void> {
   if (!videoEl.value || starting.value) return
@@ -116,6 +152,7 @@ async function startCamera(): Promise<void> {
   }
   starting.value = true
   cameraError.value = ''
+  ensureAudio()
   const onResult = (result: { getText: () => string } | null | undefined): void => {
     if (result) onDecoded(result.getText())
   }
@@ -331,6 +368,7 @@ async function handleCode(code: string): Promise<void> {
   try {
     const p = await verifyVoucher(code)
     if (p.canRedeem) {
+      beep(true)
       card.value = {
         key: `${code}-${Date.now()}`,
         code,
@@ -346,9 +384,11 @@ async function handleCode(code: string): Promise<void> {
       }
       startCountdown()
     } else {
+      beep(false)
       card.value = buildInvalidCard(code, p)
     }
   } catch {
+    beep(false)
     card.value = {
       key: `${code}-${Date.now()}`,
       code,
@@ -442,17 +482,109 @@ function closeCard(): void {
 }
 
 function commitCardToHistory(c: ScanCard): void {
-  if (history.value.some((h) => h.key === c.key)) return
-  history.value.unshift({
-    key: c.key,
-    voucherNo: c.voucherNo,
-    issuerName: c.issuerName,
-    peopleCount: c.peopleCount,
-    statusText: c.statusText,
-    tone: c.tone,
-    time: nowTime(),
-  })
-  if (history.value.length > 50) history.value.length = 50
+  // 记录以后端当日核销数据为准,本地不再维护,重新进入也不会丢
+  if (c.tone === 'ok') void loadHistory()
+}
+
+function todayKey(): string {
+  const d = new Date()
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** 拉取当天核销记录(0 点后自动切换为新的一天) */
+async function loadHistory(): Promise<void> {
+  if (!perms.value?.canVerify) return
+  try {
+    const data = await getDailyRedeemRecords()
+    currentDay = data.date || todayKey()
+    history.value = (data.records || []).map((r, idx) => ({
+      key: `${r.voucherNo}-${idx}`,
+      voucherNo: r.voucherNo,
+      issuerName: r.issuerName,
+      peopleCount: r.peopleCount,
+      statusText: '已核销',
+      tone: 'ok' as const,
+      time: r.redeemedAt ? r.redeemedAt.replace('T', ' ').slice(11, 19) : '',
+    })).reverse()
+  } catch {
+    /* 拦截器已提示 */
+  }
+}
+
+function openSummary(): void {
+  summaryDate.value = currentDay
+  summaryOpen.value = true
+  void loadSummary()
+}
+
+async function loadSummary(): Promise<void> {
+  summaryLoading.value = true
+  try {
+    summary.value = await getDailyRedeemRecords(summaryDate.value)
+  } catch {
+    summary.value = null
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+function onPickDate(value: Date | Date[]): void {
+  const d = Array.isArray(value) ? value[0] : value
+  const p = (n: number): string => String(n).padStart(2, '0')
+  summaryDate.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  calendarOpen.value = false
+  void loadSummary()
+}
+
+function summaryLabel(): string {
+  return summaryDate.value === currentDay ? '今日' : summaryDate.value.slice(5)
+}
+
+/** 识别到券时的提示音 + 震动,避免只靠画面判断有没有扫到 */
+function ensureAudio(): void {
+  try {
+    if (!audioCtx) {
+      const Ctor = window.AudioContext
+        || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (Ctor) audioCtx = new Ctor()
+    }
+    void audioCtx?.resume()
+  } catch {
+    /* 不支持音频则只震动 */
+  }
+}
+
+function beep(ok: boolean): void {
+  try {
+    const ctx = audioCtx
+    if (ctx) {
+      const t = ctx.currentTime
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      gain.gain.setValueAtTime(ok ? 0.14 : 0.1, t)
+      if (ok) {
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(880, t)
+        osc.frequency.setValueAtTime(1320, t + 0.1)
+      } else {
+        osc.type = 'square'
+        osc.frequency.setValueAtTime(240, t)
+      }
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (ok ? 0.3 : 0.25))
+      osc.start(t)
+      osc.stop(t + (ok ? 0.32 : 0.27))
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    navigator.vibrate?.(ok ? 60 : [40, 60, 40])
+  } catch {
+    /* ignore */
+  }
 }
 
 function clearCountdown(): void {
@@ -480,6 +612,7 @@ async function doWxScan(): Promise<void> {
 }
 
 async function submitManual(): Promise<void> {
+  ensureAudio()
   const code = manualCode.value.trim()
   if (!code) {
     showFailToast('请输入券码')
@@ -488,12 +621,6 @@ async function submitManual(): Promise<void> {
   manualCode.value = ''
   manualOpen.value = false
   await handleCode(code)
-}
-
-function nowTime(): string {
-  const d = new Date()
-  const p = (n: number): string => String(n).padStart(2, '0')
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
 function fmt(t?: string): string {
@@ -512,7 +639,10 @@ function fmt(t?: string): string {
       <section class="history">
         <div class="history__head">
           <span>扫码记录</span>
-          <span class="history__count">{{ history.length }} 条</span>
+          <div class="history__actions">
+            <span class="history__count">{{ history.length }} 条</span>
+            <button class="history__total-btn" type="button" @click="openSummary">总数</button>
+          </div>
         </div>
         <div v-if="!history.length" class="history__empty">
           暂无记录，将餐券二维码对准下方摄像头
@@ -533,6 +663,36 @@ function fmt(t?: string): string {
           </div>
         </div>
       </section>
+
+      <!-- 扫码情况:默认今日,可按日历查看历史 -->
+      <van-popup v-model:show="summaryOpen" position="bottom" round class="summary-pop">
+        <div class="summary__head">
+          <span class="summary__title">扫码情况</span>
+          <button class="summary__date" type="button" @click="calendarOpen = true">
+            {{ summaryLabel() }}
+            <van-icon name="calendar-o" />
+          </button>
+        </div>
+        <div v-if="summaryLoading" class="summary__tip">加载中…</div>
+        <template v-else>
+          <div v-if="!summary || !summary.groups.length" class="summary__tip">当日暂无核销记录</div>
+          <div v-else class="summary__list">
+            <div v-for="g in summary.groups" :key="g.issuerName" class="summary__row">
+              <span class="summary__name">{{ g.issuerName }}</span>
+              <span class="summary__people">{{ g.people }} 人</span>
+            </div>
+          </div>
+          <div class="summary__total">
+            <span>总数</span>
+            <span class="summary__total-people">{{ summary?.totalPeople || 0 }} 人</span>
+          </div>
+        </template>
+      </van-popup>
+      <van-calendar
+        v-model:show="calendarOpen"
+        :max-date="new Date()"
+        @confirm="onPickDate"
+      />
 
       <!-- 下方:摄像头 -->
       <section class="scanner">
@@ -707,6 +867,22 @@ function fmt(t?: string): string {
     font-size: 12px;
     font-weight: 400;
     color: #a9afb8;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__total-btn {
+    padding: 3px 10px;
+    border: 1px solid #ff7a1a;
+    border-radius: 999px;
+    background: #fff5ec;
+    color: #ff7a1a;
+    font-size: 12px;
+    font-weight: 600;
   }
 
   &__empty {
@@ -1142,5 +1318,81 @@ function fmt(t?: string): string {
 .float-leave-to {
   opacity: 0;
   transform: translate(-50%, calc(-50% + 14px));
+}
+
+.summary-pop {
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.summary__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.summary__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f2329;
+}
+
+.summary__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid #e6e8eb;
+  border-radius: 999px;
+  background: #f7f8fa;
+  color: #4e5969;
+  font-size: 12px;
+}
+
+.summary__tip {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #a9afb8;
+}
+
+.summary__list {
+  overflow-y: auto;
+  max-height: 46vh;
+}
+
+.summary__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 2px;
+  border-bottom: 1px solid #f2f3f5;
+  font-size: 14px;
+  color: #1f2329;
+}
+
+.summary__people {
+  font-weight: 700;
+  color: #ff7a1a;
+}
+
+.summary__total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 12px 2px 0;
+  border-top: 1px dashed #e6e8eb;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f2329;
+}
+
+.summary__total-people {
+  font-size: 18px;
+  color: #ff7a1a;
 }
 </style>

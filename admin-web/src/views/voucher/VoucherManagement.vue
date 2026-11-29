@@ -1193,9 +1193,20 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
 
 .qr-editor {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  /* 左侧控件、右侧预览,压缩卡片高度 */
+  grid-template-columns: minmax(0, 1fr) 240px;
   gap: 18px;
   align-items: start;
+}
+
+.qr-editor__preview {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.qr-editor__controls {
+  grid-column: 1;
+  grid-row: 1;
 }
 
 .qr-editor__preview {
@@ -1511,6 +1522,12 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   .qr-editor {
     grid-template-columns: 1fr;
     gap: 20px;
+  }
+
+  .qr-editor__preview,
+  .qr-editor__controls {
+    grid-column: auto;
+    grid-row: auto;
   }
 }
 

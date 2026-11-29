@@ -128,3 +128,30 @@ export function verifyVoucher(code: string): Promise<VoucherPreview> {
 export function redeemVoucher(code: string): Promise<VoucherPreview> {
   return post<VoucherPreview>('/voucher/redeem', { code })
 }
+
+/** 当天核销记录(按派发员汇总人数) */
+export interface VoucherDailyGroup {
+  issuerName: string
+  people: number
+  count: number
+}
+
+export interface VoucherDailyRecord {
+  voucherNo: string
+  issuerName: string
+  peopleCount: number
+  redeemedByName?: string
+  redeemedAt?: string
+}
+
+export interface VoucherDailySummary {
+  date: string
+  totalPeople: number
+  totalCount: number
+  groups: VoucherDailyGroup[]
+  records: VoucherDailyRecord[]
+}
+
+export function getDailyRedeemRecords(date?: string): Promise<VoucherDailySummary> {
+  return get<VoucherDailySummary>('/voucher/records/daily', { params: date ? { date } : {} })
+}
