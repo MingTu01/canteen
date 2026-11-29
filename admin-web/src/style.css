@@ -1,14 +1,10 @@
 @import "tailwindcss";
 
 /* ============================================================
- * MiSans 全局字体(npm 包已做 unicode-range 分片,浏览器按需加载)
- * - 只引入 Regular (font-weight: 330),所有字重 400/500/600/700 都会就近匹配到 Regular
- * - 原因:MiSans 字重数值非标准(Regular=330, Medium=360, Demibold=410),
- *   若同时引入 Medium,浏览器默认 font-weight: 400 会就近匹配 Medium(360),
- *   导致中文渲染发粗发虚
- * - font-display: swap 已由 npm 包内置配置,避免 FOIT 白屏
+ * 字体:使用系统字体栈
+ * 说明:MiSans 采用 unicode-range 分片,首屏会并发拉取 13 个 woff2,
+ * 在弱网/隧道环境下会与 JS 抢带宽,明显拖慢首次加载,故改用系统字体。
  * ============================================================ */
-@import "misans/lib/Normal/MiSans-Regular.min.css";
 
 /* ============================================================
  * 设计令牌系统 (Tailwind 4 @theme 语法)
@@ -180,7 +176,7 @@
  * 全局基础样式
  * ============================================================ */
 body {
-  font-family: "MiSans", "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   background: var(--color-bg-secondary);
   color: var(--color-text);

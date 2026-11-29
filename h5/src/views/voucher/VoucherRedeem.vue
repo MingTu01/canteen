@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showFailToast, showSuccessToast } from 'vant'
 import { BrowserMultiFormatReader } from '@zxing/browser'
@@ -54,8 +54,15 @@ const manualOpen = ref(false)
 const manualCode = ref('')
 
 const wx = isWechatBrowser()
-const reader = new BrowserMultiFormatReader()
+// 250ms 扫描一次,比默认 500ms 更快识别
+const reader = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 250 })
 let controls: IScannerControls | null = null
+let trackRef: MediaStreamTrack | null = null
+let lastTapAt = 0
+const zoomLevel = ref(1)
+const zoomCapMax = ref(1)
+const cssZoom = ref(1)
+const zoomSupported = ref(false)
 let countdownTimer: number | null = null
 let hideTimer: number | null = null
 let lastScanCode = ''
@@ -105,7 +112,15 @@ async function startCamera(): Promise<void> {
   }
   try {
     controls = await reader.decodeFromConstraints(
-      { video: { facingMode: { ideal: 'environment' } }, audio: false },
+      {
+        video: {
+          facingMode: { ideal: 'environment' },
+          // 请求更高分辨率,小二维码也能识别
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      },
       videoEl.value,
       onResult,
     )
@@ -121,7 +136,72 @@ async function startCamera(): Promise<void> {
   } finally {
     starting.value = false
   }
+  if (cameraStarted.value) void setupTrack()
 }
+
+/** 开启连续对焦 + 自动放大,并记录硬件变焦能力 */
+async function setupTrack(): Promise<void> {
+  const stream = videoEl.value?.srcObject as MediaStream | null
+  const track = stream?.getVideoTracks?.()[0] || null
+  trackRef = track
+  if (!track) return
+  const caps = (track.getCapabilities?.() || {}) as {
+    zoom?: { min?: number; max?: number }
+    focusMode?: string[]
+  }
+  try {
+    const advanced: Record<string, unknown>[] = []
+    if (caps.focusMode?.includes('continuous')) advanced.push({ focusMode: 'continuous' })
+    if (caps.zoom?.max && caps.zoom.max > 1) {
+      zoomCapMax.value = caps.zoom.max
+      zoomSupported.value = true
+      // 自动放大到 1.6 倍(不超过设备上限),提升远距离识别率
+      const target = Math.min(Math.max(caps.zoom.min || 1, 1.6), caps.zoom.max)
+      advanced.push({ zoom: target })
+      zoomLevel.value = target
+    }
+    if (advanced.length) {
+      await track.applyConstraints({ advanced } as unknown as MediaTrackConstraints)
+    }
+  } catch {
+    /* 部分机型不支持这些约束,忽略 */
+  }
+  if (!zoomSupported.value) {
+    // 不支持硬件变焦时,默认放大画面帮助对准
+    cssZoom.value = 1.6
+  }
+}
+
+/** 双击画面:1x / 2x 切换 */
+function onScannerTap(): void {
+  const now = Date.now()
+  if (now - lastTapAt > 300) {
+    lastTapAt = now
+    return
+  }
+  lastTapAt = 0
+  void toggleZoom()
+}
+
+async function toggleZoom(): Promise<void> {
+  const next = zoomSupported.value ? (zoomLevel.value > 1.2 ? 1 : 2) : cssZoom.value > 1.2 ? 1 : 1.8
+  if (zoomSupported.value && trackRef) {
+    const value = Math.min(next, zoomCapMax.value)
+    try {
+      await trackRef.applyConstraints({ advanced: [{ zoom: value }] } as unknown as MediaTrackConstraints)
+      zoomLevel.value = value
+      return
+    } catch {
+      /* 失败则退回 CSS 放大 */
+      zoomSupported.value = false
+    }
+  }
+  cssZoom.value = next
+}
+
+const videoStyle = computed(() => ({
+  transform: `scale(${cssZoom.value})`,
+}))
 
 function stopCamera(): void {
   try {
@@ -130,6 +210,11 @@ function stopCamera(): void {
     /* ignore */
   }
   controls = null
+  trackRef = null
+  zoomLevel.value = 1
+  zoomCapMax.value = 1
+  zoomSupported.value = false
+  cssZoom.value = 1
   cameraStarted.value = false
 }
 
@@ -382,7 +467,15 @@ function fmt(t?: string): string {
 
       <!-- 下方:摄像头 -->
       <section class="scanner">
-        <video ref="videoEl" class="scanner__video" autoplay muted playsinline />
+        <video
+          ref="videoEl"
+          class="scanner__video"
+          :style="videoStyle"
+          autoplay
+          muted
+          playsinline
+          @click="onScannerTap"
+        />
 
         <template v-if="cameraStarted && !cameraError">
           <div class="scanner__overlay">
@@ -392,7 +485,9 @@ function fmt(t?: string): string {
             <p class="scanner__hint">
               {{ card ? '正在处理，请稍候…' : '将餐券二维码放入框内，自动识别' }}
             </p>
+            <p class="scanner__hint scanner__hint--sub">双击画面可放大</p>
           </div>
+          <span class="scanner__zoom">{{ (zoomSupported ? zoomLevel : cssZoom).toFixed(1) }}x</span>
           <button class="scanner__manual-btn" type="button" @click="manualOpen = true">
             手输券码
           </button>
@@ -648,6 +743,20 @@ function fmt(t?: string): string {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transition: transform 0.25s ease;
+    transform-origin: center;
+  }
+
+  &__zoom {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
   }
 
   &__start {
@@ -717,6 +826,13 @@ function fmt(t?: string): string {
     font-weight: 600;
     color: #fff;
     text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+  }
+
+  &__hint--sub {
+    margin-top: -8px;
+    font-size: 12px;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.78);
   }
 
   &__manual-btn {

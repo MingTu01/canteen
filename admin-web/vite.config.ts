@@ -38,6 +38,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
+    // 支持把静态资源放到独立域名(多隧道分流,缓解弱网首屏带宽)
+    base: env.ADMIN_ASSET_BASE || '/',
     plugins: [vue(), tailwindcss(), generateVersionJson()],
     resolve: {
       alias: {
