@@ -442,37 +442,37 @@ const menuItems: MenuItem[] = [
       </div>
     </section>
 
-    <!-- 餐券入口(有权限才显示) -->
+    <!-- 用餐服务入口(有权限才显示) -->
     <section
       v-if="voucherPerms && (voucherPerms.canIssue || voucherPerms.canVerify)"
       class="profile__voucher"
     >
-      <button
-        v-if="voucherPerms.canIssue"
-        type="button"
-        class="profile__voucher-item"
-        @click="router.push('/voucher/issue')"
-      >
-        <span class="profile__voucher-icon is-issue"><Ticket :size="20" /></span>
-        <span class="profile__voucher-text">
-          <strong>派发餐券</strong>
-          <small>为客户生成用餐二维码</small>
-        </span>
-        <ChevronRight :size="16" class="profile__voucher-chevron" />
-      </button>
-      <button
-        v-if="voucherPerms.canVerify"
-        type="button"
-        class="profile__voucher-item"
-        @click="router.push('/voucher/redeem')"
-      >
-        <span class="profile__voucher-icon is-redeem"><ScanLine :size="20" /></span>
-        <span class="profile__voucher-text">
-          <strong>核销餐券</strong>
-          <small>扫码或输入券码核销</small>
-        </span>
-        <ChevronRight :size="16" class="profile__voucher-chevron" />
-      </button>
+      <div class="profile__voucher-head">
+        <span>用餐服务</span>
+        <small>客户用餐资格</small>
+      </div>
+      <div class="profile__voucher-grid">
+        <button
+          v-if="voucherPerms.canIssue"
+          type="button"
+          class="voucher-tile is-issue"
+          @click="router.push('/voucher/issue')"
+        >
+          <span class="voucher-tile__icon"><Ticket :size="22" /></span>
+          <span class="voucher-tile__title">派发餐券</span>
+          <span class="voucher-tile__desc">生成用餐二维码</span>
+        </button>
+        <button
+          v-if="voucherPerms.canVerify"
+          type="button"
+          class="voucher-tile is-redeem"
+          @click="router.push('/voucher/redeem')"
+        >
+          <span class="voucher-tile__icon"><ScanLine :size="22" /></span>
+          <span class="voucher-tile__title">核销餐券</span>
+          <span class="voucher-tile__desc">扫码或输入券码</span>
+        </button>
+      </div>
     </section>
 
     <!-- 2. 菜单列表(7项) -->
@@ -813,66 +813,92 @@ const menuItems: MenuItem[] = [
   color: $brand-muted-foreground;
 }
 
-// ============ 2. 菜单列表(7项) ============
+// ============ 用餐服务入口 ============
 .profile__voucher {
   margin-top: 12px;
-  background: #fff;
-  border-radius: 14px;
-  overflow: hidden;
+  padding: 14px 16px 16px;
+  background: $brand-card;
+  border: 1px solid $brand-border;
+  border-radius: 16px;
 }
 
-.profile__voucher-item {
-  width: 100%;
+.profile__voucher-head {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border: none;
-  background: transparent;
-  text-align: left;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
 
-  & + & {
-    border-top: 1px solid #f2f3f5;
-  }
-}
-
-.profile__voucher-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-
-  &.is-issue {
-    background: #fff3ec;
-    color: #ff6b2c;
-  }
-  &.is-redeem {
-    background: #eef3ff;
-    color: #0065fd;
-  }
-}
-
-.profile__voucher-text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-
-  strong {
+  span {
     font-size: 15px;
+    font-weight: 600;
     color: #1f2329;
   }
   small {
-    font-size: 12px;
-    color: #969799;
+    font-size: 11px;
+    color: #a9afb8;
   }
 }
 
-.profile__voucher-chevron {
-  color: #c8c9cc;
+.profile__voucher-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.voucher-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 14px;
+  border: none;
+  border-radius: 14px;
+  text-align: left;
+  transition: transform 0.12s ease;
+
+  &:active {
+    transform: scale(0.97);
+  }
+
+  &__icon {
+    width: 38px;
+    height: 38px;
+    margin-bottom: 6px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+  }
+
+  &__title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  &__desc {
+    font-size: 11px;
+    color: #8a919c;
+  }
+
+  &.is-issue {
+    background: linear-gradient(135deg, #fff6f1, #ffede2);
+
+    .voucher-tile__icon {
+      background: linear-gradient(135deg, #ff8f45, #ff6b2c);
+      box-shadow: 0 4px 10px rgba(255, 107, 44, 0.28);
+    }
+  }
+
+  &.is-redeem {
+    background: linear-gradient(135deg, #f2f6ff, #e8f0ff);
+
+    .voucher-tile__icon {
+      background: linear-gradient(135deg, #4d8bff, #0065fd);
+      box-shadow: 0 4px 10px rgba(0, 101, 253, 0.24);
+    }
+  }
 }
 
 .profile__menu {

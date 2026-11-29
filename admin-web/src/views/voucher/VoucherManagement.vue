@@ -6,8 +6,6 @@ import {
   ElDatePicker,
   ElDialog,
   ElEmpty,
-  ElForm,
-  ElFormItem,
   ElInput,
   ElInputNumber,
   ElMessage,
@@ -23,7 +21,7 @@ import {
   ElTabs,
   ElTag,
 } from 'element-plus'
-import { Plus, Trash2, Download } from 'lucide-vue-next'
+import { Plus, Trash2, Download, ShieldCheck, Image as ImageIcon, QrCode, Type as TypeIcon } from 'lucide-vue-next'
 import QRCodeStyling from 'qr-code-styling'
 import Layout from '@/components/Layout.vue'
 import PageContainer from '@/components/PageContainer.vue'
@@ -481,73 +479,91 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
         <!-- ========== 基础设置 ========== -->
         <ElTabPane label="基础设置" name="settings">
           <div v-loading="configLoading" class="settings-grid">
-            <div class="panel">
-              <h3 class="panel__title">派发规则</h3>
-              <ElForm label-width="140px" label-position="left">
-                <ElFormItem label="启用派发">
-                  <ElSwitch v-model="config.enabled" />
-                  <span class="hint">关闭后 H5 将无法派发餐券</span>
-                </ElFormItem>
-                <ElFormItem label="单券人数上限">
-                  <ElInputNumber v-model="config.maxPeople" :min="1" :max="999" />
-                  <span class="hint">派发员单张券最多可选人数</span>
-                </ElFormItem>
-                <ElFormItem label="默认有效天数">
-                  <ElInputNumber v-model="config.defaultValidDays" :min="1" :max="3650" />
-                  <span class="hint">派发时默认截止日期,派发员可修改</span>
-                </ElFormItem>
-              </ElForm>
-            </div>
-
-            <div class="panel">
-              <h3 class="panel__title">餐券背景图</h3>
-              <ImageUploader v-model="config.templateImageUrl" label="背景图" loose hint="固定尺寸模板,二维码将合成到下方指定位置" />
-              <p class="hint mt-3">建议背景图为竖版固定尺寸(如 750×1200),上传后拖动下方方块调整二维码位置。</p>
-            </div>
-
-            <div class="panel panel--wide">
-              <h3 class="panel__title">二维码位置</h3>
-              <div class="qr-editor">
-                <div class="qr-editor__stage" :style="{ width: QR_PREVIEW_W + 'px', height: previewH + 'px' }">
-                  <img
-                    v-if="config.templateImageUrl"
-                    :src="config.templateImageUrl"
-                    class="qr-editor__bg"
-                    alt="背景图"
-                    @load="onImgLoad"
-                  />
-                  <div v-else class="qr-editor__placeholder">请先上传背景图</div>
-                  <div
-                    v-if="config.templateImageUrl"
-                    class="qr-editor__box"
-                    :class="{ 'has-qr': qrPreviewUrl }"
-                    :style="boxStyle"
-                    @pointerdown="onBoxPointerDown"
-                    @pointermove="onBoxPointerMove"
-                    @pointerup="onBoxPointerUp"
-                    @pointercancel="onBoxPointerUp"
-                  >
-                    <img
-                      v-if="qrPreviewUrl"
-                      :src="qrPreviewUrl"
-                      class="qr-editor__qr"
-                      alt="二维码预览"
-                      draggable="false"
-                    />
-                    <span v-else>二维码</span>
-                  </div>
-                  <div
-                    v-if="config.templateImageUrl && qrPreviewUrl"
-                    class="qr-editor__sample"
-                    :style="sampleStyle"
-                  >
-                    <strong :style="{ color: sampleTextColor }">{{ samplePeople }} 人用餐</strong>
-                    <span :style="{ color: sampleTextColor }">券码 {{ sampleCode }}</span>
-                  </div>
+            <section class="panel">
+              <header class="panel__hd">
+                <div class="panel__icon is-blue"><ShieldCheck :size="18" /></div>
+                <div>
+                  <h3 class="panel__title">派发规则</h3>
+                  <p class="panel__desc">控制派发开关、人数上限与默认有效期</p>
                 </div>
-                <div class="qr-editor__controls">
-                  <div class="ctrl-row">
-                    <span>二维码大小</span>
+              </header>
+              <div class="set-list">
+                <div class="set-row">
+                  <div class="set-row__text"><span>启用派发</span><small>关闭后 H5 将无法派发餐券</small></div>
+                  <ElSwitch v-model="config.enabled" />
+                </div>
+                <div class="set-row">
+                  <div class="set-row__text"><span>单券人数上限</span><small>派发员单张券最多可选人数</small></div>
+                  <ElInputNumber v-model="config.maxPeople" :min="1" :max="999" controls-position="right" />
+                </div>
+                <div class="set-row">
+                  <div class="set-row__text"><span>默认有效天数</span><small>派发时默认截止日期,可修改</small></div>
+                  <ElInputNumber v-model="config.defaultValidDays" :min="1" :max="3650" controls-position="right" />
+                </div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <header class="panel__hd">
+                <div class="panel__icon is-orange"><ImageIcon :size="18" /></div>
+                <div>
+                  <h3 class="panel__title">餐券背景图</h3>
+                  <p class="panel__desc">竖版模板,建议 750×1200,二维码将合成到指定位置</p>
+                </div>
+              </header>
+              <ImageUploader v-model="config.templateImageUrl" label="背景图" loose hint="支持 JPG / PNG" />
+              <p class="panel__tip">上传后在下方预览区拖动二维码调整位置。</p>
+            </section>
+
+            <section class="panel panel--wide">
+              <header class="panel__hd">
+                <div class="panel__icon is-violet"><QrCode :size="18" /></div>
+                <div>
+                  <h3 class="panel__title">二维码</h3>
+                  <p class="panel__desc">调整尺寸、样式、颜色与居中 LOGO,左侧实时预览成品效果</p>
+                </div>
+              </header>
+              <div class="qr-editor">
+                <div class="qr-editor__preview">
+                  <div class="qr-editor__stage" :style="{ width: QR_PREVIEW_W + 'px', height: previewH + 'px' }">
+                    <img
+                      v-if="config.templateImageUrl"
+                      :src="config.templateImageUrl"
+                      class="qr-editor__bg"
+                      alt="背景图"
+                      @load="onImgLoad"
+                    />
+                    <div v-else class="qr-editor__placeholder">请先上传背景图</div>
+                    <div
+                      v-if="config.templateImageUrl"
+                      class="qr-editor__box"
+                      :class="{ 'has-qr': qrPreviewUrl }"
+                      :style="boxStyle"
+                      @pointerdown="onBoxPointerDown"
+                      @pointermove="onBoxPointerMove"
+                      @pointerup="onBoxPointerUp"
+                      @pointercancel="onBoxPointerUp"
+                    >
+                      <img
+                        v-if="qrPreviewUrl"
+                        :src="qrPreviewUrl"
+                        class="qr-editor__qr"
+                        alt="二维码预览"
+                        draggable="false"
+                      />
+                      <span v-else>二维码</span>
+                    </div>
+                    <div
+                      v-if="config.templateImageUrl && qrPreviewUrl"
+                      class="qr-editor__sample"
+                      :style="sampleStyle"
+                    >
+                      <strong :style="{ color: sampleTextColor }">{{ samplePeople }} 人用餐</strong>
+                      <span :style="{ color: sampleTextColor }">券码 {{ sampleCode }}</span>
+                    </div>
+                  </div>
+                  <div class="qr-editor__size">
+                    <span>大小</span>
                     <ElSlider
                       v-model="config.qrSize"
                       :min="0.1"
@@ -556,76 +572,91 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                       style="flex: 1"
                       @change="onSizeChange"
                     />
-                    <span class="ctrl-value">{{ Math.round(config.qrSize * 100) }}%</span>
+                    <b>{{ Math.round(config.qrSize * 100) }}%</b>
                   </div>
-                  <p class="hint">拖动方框调整位置;数值: X {{ config.qrX.toFixed(3) }} / Y {{ config.qrY.toFixed(3) }} / 大小 {{ config.qrSize.toFixed(3) }}</p>
+                  <p class="qr-editor__coord">
+                    拖动二维码调整位置 · X {{ config.qrX.toFixed(2) }} / Y {{ config.qrY.toFixed(2) }}
+                  </p>
+                </div>
 
-                  <ElForm label-width="96px" label-position="left" class="qr-style-form">
-                    <ElFormItem label="点样式">
-                      <ElSelect v-model="config.qrStyle" style="width: 220px">
-                        <ElOption label="圆点 (rounded)" value="rounded" />
-                        <ElOption label="圆角方块 (extra-rounded)" value="extra-rounded" />
-                        <ElOption label="小圆点 (dots)" value="dots" />
-                        <ElOption label="经典 (classy)" value="classy" />
-                        <ElOption label="优雅圆角 (classy-rounded)" value="classy-rounded" />
-                        <ElOption label="方块 (square)" value="square" />
+                <div class="qr-editor__controls">
+                  <div class="field-grid">
+                    <div class="field">
+                      <label>点样式</label>
+                      <ElSelect v-model="config.qrStyle">
+                        <ElOption label="圆点" value="rounded" />
+                        <ElOption label="圆角方块" value="extra-rounded" />
+                        <ElOption label="小圆点" value="dots" />
+                        <ElOption label="经典" value="classy" />
+                        <ElOption label="优雅圆角" value="classy-rounded" />
+                        <ElOption label="方块" value="square" />
                       </ElSelect>
-                    </ElFormItem>
-                    <ElFormItem label="前景色">
+                    </div>
+                    <div class="field">
+                      <label>前景色</label>
                       <ElColorPicker v-model="config.qrDarkColor" @active-change="onActiveColor('qrDarkColor')" />
-                      <span class="hint">二维码点/角标的颜色</span>
-                    </ElFormItem>
-                    <ElFormItem label="底色">
-                      <ElSwitch v-model="qrBgTransparent" />
-                      <span class="hint" style="margin-right: 12px">透明</span>
-                      <ElColorPicker
-                        v-model="qrLightPicker"
-                        :disabled="qrBgTransparent"
-                        @active-change="onActiveColor('qrLightColor')"
-                      />
-                      <span class="hint">透明时二维码直接叠在背景图上</span>
-                    </ElFormItem>
-                    <ElFormItem label="居中 LOGO">
-                      <ImageUploader
-                        v-model="config.qrLogoUrl"
-                        label="LOGO"
-                        loose
-                        hint="建议正方形透明 PNG,不小于 200×200"
-                      />
-                    </ElFormItem>
-                    <p class="hint">左侧为实时预览;修改样式/颜色/LOGO 会立即反映到二维码上。</p>
-                  </ElForm>
+                    </div>
+                    <div class="field">
+                      <label>底色</label>
+                      <div class="field__inline">
+                        <ElSwitch v-model="qrBgTransparent" />
+                        <span class="field__label">透明</span>
+                        <ElColorPicker
+                          v-model="qrLightPicker"
+                          :disabled="qrBgTransparent"
+                          @active-change="onActiveColor('qrLightColor')"
+                        />
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label>居中 LOGO</label>
+                      <ImageUploader v-model="config.qrLogoUrl" label="LOGO" loose hint="正方形透明 PNG 最佳" />
+                    </div>
+                  </div>
+                  <p class="panel__tip">开启透明底色后,二维码直接叠在背景图上;开启 LOGO 会自动使用高容错等级。</p>
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div class="panel">
-              <h3 class="panel__title">券码文字（独立设置）</h3>
-              <ElForm label-width="96px" label-position="left">
-                <ElFormItem label="透明背景">
-                  <ElSwitch v-model="codeBgTransparent" />
-                  <span class="hint">默认透明,直接透出背景图</span>
-                </ElFormItem>
-                <ElFormItem label="文字底色">
+            <section class="panel panel--wide">
+              <header class="panel__hd">
+                <div class="panel__icon is-green"><TypeIcon :size="18" /></div>
+                <div>
+                  <h3 class="panel__title">券码文字</h3>
+                  <p class="panel__desc">独立于二维码,控制「X 人用餐 / 券码」的底色与文字颜色</p>
+                </div>
+              </header>
+              <div class="field-grid field-grid--3">
+                <div class="field">
+                  <label>背景</label>
+                  <div class="field__inline">
+                    <ElSwitch v-model="codeBgTransparent" />
+                    <span class="field__label">透明</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>文字底色</label>
                   <ElColorPicker
                     v-model="codeBgPicker"
                     :disabled="codeBgTransparent"
                     @active-change="onActiveColor('codeBgColor')"
                   />
-                </ElFormItem>
-                <ElFormItem label="文字颜色">
+                </div>
+                <div class="field">
+                  <label>文字颜色</label>
                   <ElColorPicker
                     v-model="config.codeTextColor"
                     @active-change="onActiveColor('codeTextColor')"
                   />
-                </ElFormItem>
-                <p class="hint">只影响「X 人用餐 / 券码」文字,与二维码样式分开配置。</p>
-              </ElForm>
-            </div>
+                </div>
+              </div>
+              <p class="panel__tip">透明背景会直接透出模板底图,适合浅色背景。</p>
+            </section>
           </div>
 
           <div class="save-bar">
-            <ElButton type="primary" :loading="savingConfig" @click="saveConfig">保存设置</ElButton>
+            <span class="save-bar__tip">修改后需保存才会应用到 H5 派发</span>
+            <ElButton type="primary" size="large" :loading="savingConfig" @click="saveConfig">保存设置</ElButton>
           </div>
         </ElTabPane>
 
@@ -817,14 +848,20 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   padding-top: 8px;
 }
 
-.settings-grid,
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
 .staff-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .settings-grid,
   .staff-grid {
     grid-template-columns: 1fr;
@@ -832,10 +869,11 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
 }
 
 .panel {
-  border: 1px solid var(--border, #e5e7eb);
-  border-radius: 12px;
-  background: var(--card, #fff);
-  padding: 16px;
+  border: 1px solid #edf0f3;
+  border-radius: 14px;
+  background: #fff;
+  padding: 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
 }
 
 .panel--wide {
@@ -849,14 +887,97 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   margin-bottom: 10px;
 }
 
+.panel__hd {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.panel__icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &.is-blue {
+    background: #eef4ff;
+    color: #2f6fed;
+  }
+  &.is-orange {
+    background: #fff3ea;
+    color: #f97316;
+  }
+  &.is-violet {
+    background: #f3efff;
+    color: #7c5cff;
+  }
+  &.is-green {
+    background: #eafaf1;
+    color: #12b76a;
+  }
+}
+
 .panel__title {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 15px;
   font-weight: 600;
+  color: #101828;
+  line-height: 1.4;
+}
+
+.panel__desc {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #98a2b3;
+  line-height: 1.5;
 }
 
 .panel__head .panel__title {
   margin-bottom: 0;
+}
+
+.panel__tip {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: #98a2b3;
+  line-height: 1.6;
+}
+
+.set-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+
+  & + & {
+    border-top: 1px solid #f2f4f7;
+  }
+}
+
+.set-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  span {
+    font-size: 13px;
+    color: #344054;
+  }
+
+  small {
+    font-size: 12px;
+    color: #98a2b3;
+  }
 }
 
 .hint {
@@ -867,17 +988,21 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
 
 .qr-editor {
   display: flex;
-  gap: 24px;
   flex-wrap: wrap;
+  gap: 28px;
+}
+
+.qr-editor__preview {
+  width: 320px;
+  flex-shrink: 0;
 }
 
 .qr-editor__stage {
   position: relative;
-  border: 1px dashed #c0c4cc;
-  border-radius: 8px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
   overflow: hidden;
-  background: #f5f7fa;
-  flex-shrink: 0;
+  background: #f7f8fa;
   touch-action: none;
 }
 
@@ -895,21 +1020,21 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #909399;
+  color: #98a2b3;
   font-size: 13px;
 }
 
 .qr-editor__box {
   position: absolute;
-  border: 2px solid #409eff;
-  background: rgba(64, 158, 255, 0.18);
+  border: 2px solid #2f6fed;
+  background: rgba(47, 111, 237, 0.16);
   color: #1d4ed8;
   font-size: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: move;
-  border-radius: 4px;
+  border-radius: 6px;
   user-select: none;
 
   &.has-qr {
@@ -950,30 +1075,85 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   }
 }
 
-.qr-style-form {
-  margin-top: 16px;
+.qr-editor__size {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: #667085;
+
+  b {
+    width: 42px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: #101828;
+  }
+}
+
+.qr-editor__coord {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #98a2b3;
 }
 
 .qr-editor__controls {
   flex: 1;
-  min-width: 220px;
+  min-width: 320px;
 }
 
-.ctrl-row {
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+
+  &--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  label {
+    font-size: 12px;
+    color: #667085;
+  }
+}
+
+.field__inline {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 8px;
 }
 
-.ctrl-value {
-  width: 44px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.field__label {
+  font-size: 12px;
+  color: #667085;
 }
 
 .save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin-top: 16px;
+  padding: 12px 18px;
+  border: 1px solid #edf0f3;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 -4px 16px rgba(16, 24, 40, 0.05);
+}
+
+.save-bar__tip {
+  font-size: 12px;
+  color: #98a2b3;
 }
 
 .filter-bar {

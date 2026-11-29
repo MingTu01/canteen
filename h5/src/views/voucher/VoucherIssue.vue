@@ -182,7 +182,15 @@ async function onLoad(): Promise<void> {
   }
 }
 
+const TABS = [
+  { name: 'all', label: '全部' },
+  { name: 'valid', label: '有效' },
+  { name: 'redeemed', label: '已核销' },
+  { name: 'voided', label: '已作废' },
+]
+
 function onTabChange(name: string | number): void {
+  activeTab.value = String(name)
   const map: Record<string, number | undefined> = { all: undefined, valid: 0, redeemed: 1, voided: 2 }
   tabStatus.value = map[String(name)]
   list.value = []
@@ -259,6 +267,7 @@ async function onVoid(r: VoucherRecord): Promise<void> {
           <h3>客户用餐资格</h3>
           <p>选择人数即可生成带二维码的餐券图片,直接发给客户</p>
         </div>
+        <span class="hero__badge">最多 {{ maxPeople }} 人</span>
       </div>
 
       <!-- 表单 -->
@@ -291,27 +300,36 @@ async function onVoid(r: VoucherRecord): Promise<void> {
 
       <!-- 派发记录 -->
       <div class="records">
-        <div class="records__title">派发记录</div>
-        <van-tabs v-model:active="activeTab" @change="onTabChange" shrink>
-          <van-tab title="全部" name="all" />
-          <van-tab title="有效" name="valid" />
-          <van-tab title="已核销" name="redeemed" />
-          <van-tab title="已作废" name="voided" />
-        </van-tabs>
+        <div class="records__head">
+          <span class="records__title">派发记录</span>
+          <span class="records__count">{{ list.length }} 条</span>
+        </div>
+        <div class="seg">
+          <button
+            v-for="t in TABS"
+            :key="t.name"
+            type="button"
+            class="seg__item"
+            :class="{ 'is-active': activeTab === t.name }"
+            @click="onTabChange(t.name)"
+          >
+            {{ t.label }}
+          </button>
+        </div>
 
         <van-list v-model:loading="listLoading" :finished="finished" finished-text="没有更多了" @load="onLoad">
           <div v-for="item in list" :key="item.id" class="rec">
-            <div class="rec__head">
-              <span class="rec__no">{{ item.voucherNo }}</span>
+            <div class="rec__main">
+              <div class="rec__people">{{ item.peopleCount }}<small>人</small></div>
+              <div class="rec__info">
+                <div class="rec__no">{{ item.voucherNo }}</div>
+                <div class="rec__date">有效期至 {{ fmt(item.expireAt) }}</div>
+                <div class="rec__date">
+                  派发 {{ fmt(item.createdAt) }}
+                  <template v-if="item.redeemedByName"> · 核销人 {{ item.redeemedByName }}</template>
+                </div>
+              </div>
               <span class="rec__status" :class="statusOf(item).cls">{{ statusOf(item).text }}</span>
-            </div>
-            <div class="rec__meta">
-              <span>{{ item.peopleCount }} 人</span>
-              <span>至 {{ fmt(item.expireAt) }}</span>
-            </div>
-            <div class="rec__meta">
-              <span>派发 {{ fmt(item.createdAt) }}</span>
-              <span v-if="item.redeemedByName">核销人 {{ item.redeemedByName }}</span>
             </div>
             <div v-if="isActionable(item)" class="rec__actions">
               <van-button size="small" type="primary" plain round @click="regen(item)">重发图片</van-button>
@@ -399,19 +417,32 @@ async function onVoid(r: VoucherRecord): Promise<void> {
 }
 
 .hero {
+  position: relative;
   display: flex;
-  gap: 12px;
   align-items: center;
-  padding: 16px;
-  border-radius: 16px;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  overflow: hidden;
   color: #fff;
-  background: linear-gradient(135deg, #ff8f45 0%, #ff6b2c 100%);
-  box-shadow: 0 8px 20px rgba(255, 107, 44, 0.22);
+  background: linear-gradient(120deg, #ff9a52 0%, #ff6b2c 62%, #ff5a1f 100%);
+  box-shadow: 0 10px 24px rgba(255, 107, 44, 0.24);
+
+  &::after {
+    content: '';
+    position: absolute;
+    right: -44px;
+    top: -44px;
+    width: 148px;
+    height: 148px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+  }
 
   &__icon {
-    width: 42px;
-    height: 42px;
-    border-radius: 12px;
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
     background: rgba(255, 255, 255, 0.22);
     display: flex;
     align-items: center;
@@ -420,17 +451,34 @@ async function onVoid(r: VoucherRecord): Promise<void> {
   }
 
   &__text {
+    flex: 1;
+    min-width: 0;
+
     h3 {
       margin: 0;
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 700;
+      letter-spacing: 0.2px;
     }
+
     p {
-      margin: 4px 0 0;
+      margin: 5px 0 0;
       font-size: 12px;
-      line-height: 1.5;
-      opacity: 0.92;
+      line-height: 1.55;
+      opacity: 0.9;
     }
+  }
+
+  &__badge {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
   }
 }
 
@@ -459,27 +507,38 @@ async function onVoid(r: VoucherRecord): Promise<void> {
 }
 
 .people {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  margin: 12px 0 6px;
+  margin: 14px 0 8px;
 
   &__item {
-    width: 46px;
-    height: 40px;
-    border-radius: 10px;
-    border: 1px solid #e5e6eb;
+    position: relative;
+    height: 46px;
+    border-radius: 12px;
+    border: 1px solid #e8eaee;
     background: #fafbfc;
     color: #1f2329;
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 600;
     transition: all 0.15s;
 
     &.is-active {
       border-color: #ff6b2c;
-      background: #fff3ec;
+      background: #fff4ee;
       color: #ff6b2c;
-      box-shadow: 0 2px 8px rgba(255, 107, 44, 0.18);
+      box-shadow: 0 4px 10px rgba(255, 107, 44, 0.16);
+
+      &::after {
+        content: '';
+        position: absolute;
+        right: 6px;
+        top: 6px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #ff6b2c;
+      }
     }
   }
 }
@@ -528,42 +587,109 @@ async function onVoid(r: VoucherRecord): Promise<void> {
 }
 
 .records {
-  margin-top: 22px;
+  margin-top: 24px;
+}
 
-  &__title {
-    font-size: 15px;
-    font-weight: 700;
-    color: #1f2329;
-    margin: 0 4px 10px;
+.records__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 4px 10px;
+}
+
+.records__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f2329;
+}
+
+.records__count {
+  font-size: 12px;
+  color: #a9afb8;
+}
+
+.seg {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: #eceef2;
+  border-radius: 12px;
+
+  &__item {
+    flex: 1;
+    height: 32px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    font-size: 13px;
+    color: #66707c;
+    transition: all 0.15s;
+
+    &.is-active {
+      background: #fff;
+      color: #1f2329;
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1);
+    }
   }
 }
 
 .rec {
   background: #fff;
-  border-radius: 14px;
-  padding: 14px;
+  border-radius: 16px;
+  padding: 14px 16px;
   margin-top: 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
 
-  &__head {
+  &__main {
     display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__people {
+    width: 46px;
+    height: 46px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: #f2fbf5;
+    color: #07c160;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    font-size: 20px;
+    font-weight: 800;
+
+    small {
+      font-size: 10px;
+      font-weight: 500;
+    }
+  }
+
+  &__info {
+    flex: 1;
+    min-width: 0;
   }
 
   &__no {
     font-size: 14px;
     font-weight: 700;
     color: #1f2329;
-    letter-spacing: 0.4px;
-    word-break: break-all;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__status {
     flex-shrink: 0;
-    font-size: 12px;
-    padding: 2px 10px;
+    align-self: flex-start;
+    font-size: 11px;
+    padding: 3px 9px;
     border-radius: 999px;
+    white-space: nowrap;
 
     &.is-ok {
       background: #e8f7ee;
@@ -579,19 +705,18 @@ async function onVoid(r: VoucherRecord): Promise<void> {
     }
   }
 
-  &__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    font-size: 12px;
-    color: #646a73;
-    margin-top: 4px;
+  &__date {
+    margin-top: 3px;
+    font-size: 11px;
+    color: #969ca6;
   }
 
   &__actions {
     display: flex;
     gap: 10px;
     margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #f3f4f6;
   }
 }
 

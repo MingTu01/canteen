@@ -366,14 +366,15 @@ function fmt(t?: string): string {
         <div v-else class="history__list">
           <div v-for="h in history" :key="h.key" class="history__item">
             <div class="hi__main">
-              <span class="hi__no">{{ h.voucherNo }}</span>
+              <span class="hi__issuer">{{ h.issuerName }}</span>
+              <span class="hi__people">{{ h.peopleCount }} 人</span>
               <span class="hi__badge" :class="h.tone === 'ok' ? 'is-ok' : 'is-bad'">
                 {{ h.statusText }}
               </span>
             </div>
             <div class="hi__sub">
-              <span>{{ h.issuerName }} · {{ h.peopleCount }} 人</span>
               <span>{{ h.time }}</span>
+              <span class="hi__no">{{ h.voucherNo }}</span>
             </div>
           </div>
         </div>
@@ -532,22 +533,27 @@ function fmt(t?: string): string {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 13px;
-    font-weight: 600;
-    color: #323233;
-    padding: 2px 2px 8px;
+    padding: 4px 2px 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #1f2329;
   }
 
   &__count {
+    font-size: 12px;
     font-weight: 400;
-    color: #969799;
+    color: #a9afb8;
   }
 
   &__empty {
-    padding: 18px 8px;
+    margin-top: 6px;
+    padding: 22px 10px;
+    border: 1px dashed #e4e7ec;
+    border-radius: 12px;
     text-align: center;
-    color: #c8c9cc;
+    color: #a9afb8;
     font-size: 12px;
+    line-height: 1.6;
   }
 
   &__list {
@@ -557,13 +563,15 @@ function fmt(t?: string): string {
     -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
 
   &__item {
     background: #fff;
-    border-radius: 10px;
-    padding: 8px 12px;
+    border: 1px solid #f0f2f5;
+    border-radius: 12px;
+    padding: 10px 12px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
   }
 }
 
@@ -571,17 +579,30 @@ function fmt(t?: string): string {
   &__main {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
   }
 
-  &__no {
-    font-size: 13px;
+  &__issuer {
+    font-size: 14px;
     font-weight: 600;
     color: #1f2329;
-    letter-spacing: 0.3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__people {
+    flex-shrink: 0;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #e8f7ee;
+    color: #07c160;
+    font-size: 11px;
+    font-weight: 600;
   }
 
   &__badge {
+    margin-left: auto;
     font-size: 11px;
     padding: 1px 8px;
     border-radius: 999px;
@@ -599,10 +620,17 @@ function fmt(t?: string): string {
 
   &__sub {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    margin-top: 4px;
+    margin-top: 5px;
     font-size: 11px;
     color: #969799;
+  }
+
+  &__no {
+    color: #c8c9cc;
+    font-size: 10px;
+    letter-spacing: 0.3px;
   }
 }
 
