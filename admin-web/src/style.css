@@ -290,3 +290,8 @@ select,
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+/* 色板：取消底部"确定/清空"，拖动即时生效（active-change 已写入配置） */
+.el-color-dropdown__btns {
+  display: none !important;
+}

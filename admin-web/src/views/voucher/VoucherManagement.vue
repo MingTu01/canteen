@@ -135,10 +135,11 @@ const codeBgTransparent = computed({
 })
 
 /** 色板拖动时即时生效(Element 默认要等面板确认) */
-const onActiveColor = (key: 'qrDarkColor' | 'qrLightColor' | 'codeBgColor' | 'codeTextColor') => {
-  return (c: string | null) => {
-    if (c) config[key] = c
-  }
+const onActiveColor = (
+  key: 'qrDarkColor' | 'qrLightColor' | 'codeBgColor' | 'codeTextColor',
+  c: string | null,
+) => {
+  if (c) config[key] = c
 }
 
 /** 透明时色板显示白色占位,避免把 transparent 传给色板 */
@@ -594,7 +595,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                     </div>
                     <div class="field">
                       <label>前景色</label>
-                      <ElColorPicker v-model="config.qrDarkColor" @active-change="onActiveColor('qrDarkColor')" />
+                      <ElColorPicker v-model="config.qrDarkColor" @active-change="(c) => onActiveColor('qrDarkColor', c)" />
                     </div>
                     <div class="field">
                       <label>底色</label>
@@ -604,7 +605,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                         <ElColorPicker
                           v-model="qrLightPicker"
                           :disabled="qrBgTransparent"
-                          @active-change="onActiveColor('qrLightColor')"
+                          @active-change="(c) => onActiveColor('qrLightColor', c)"
                         />
                       </div>
                     </div>
@@ -639,14 +640,14 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                   <ElColorPicker
                     v-model="codeBgPicker"
                     :disabled="codeBgTransparent"
-                    @active-change="onActiveColor('codeBgColor')"
+                    @active-change="(c) => onActiveColor('codeBgColor', c)"
                   />
                 </div>
                 <div class="field">
                   <label>文字颜色</label>
                   <ElColorPicker
                     v-model="config.codeTextColor"
-                    @active-change="onActiveColor('codeTextColor')"
+                    @active-change="(c) => onActiveColor('codeTextColor', c)"
                   />
                 </div>
               </div>
