@@ -159,11 +159,29 @@ function roundRect(
   ctx.closePath()
 }
 
+/** 把图片取成 dataURL,避免 canvas 绘制时受跨域/签名影响 */
+async function fetchAsDataUrl(url: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(url, { credentials: 'same-origin' })
+    if (!res.ok) return undefined
+    const blob = await res.blob()
+    return await new Promise<string | undefined>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined)
+      reader.onerror = () => resolve(undefined)
+      reader.readAsDataURL(blob)
+    })
+  } catch {
+    return undefined
+  }
+}
+
 async function renderQr(opts: ComposeOptions, size: number): Promise<HTMLCanvasElement> {
   const dark = opts.qrDarkColor || '#1F2329'
   const light = opts.qrLightColor || '#FFFFFF'
   const style = opts.qrStyle || 'rounded'
   const logo = opts.qrLogoUrl || ''
+  const logoData = logo ? await fetchAsDataUrl(logo) : undefined
   try {
     const qr = new QRCodeStyling({
       width: size,
@@ -178,8 +196,8 @@ async function renderQr(opts: ComposeOptions, size: number): Promise<HTMLCanvasE
         type: (style === 'square' ? 'square' : style === 'dots' ? 'dot' : 'extra-rounded') as never,
       },
       cornersDotOptions: { color: dark, type: (style === 'dots' ? 'dot' : 'square') as never },
-      backgroundOptions: { color: light },
-      image: logo || undefined,
+      backgroundOptions: { color: light === 'transparent' ? 'rgba(0,0,0,0)' : light },
+      image: logoData,
       imageOptions: { crossOrigin: 'anonymous', margin: 4, imageSize: 0.35, hideBackgroundDots: true },
     })
     const blob = (await qr.getRawData('png')) as Blob | null

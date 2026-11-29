@@ -86,7 +86,7 @@ const saveConfig = async () => {
 }
 
 /* ---------- 二维码位置可视化调整 ---------- */
-const QR_PREVIEW_W = 320
+const QR_PREVIEW_W = 240
 const imgRatio = ref(1) // 背景图 高/宽
 const previewH = computed(() => Math.max(1, Math.round(QR_PREVIEW_W * imgRatio.value)))
 
@@ -113,6 +113,7 @@ const boxStyle = computed(() => ({
 
 /* ===== 二维码实时预览(示例数据,仅用于看样式/大小/位置) ===== */
 const qrPreviewUrl = ref('')
+const qrPreviewError = ref('')
 let qrPreviewTimer: ReturnType<typeof setTimeout> | null = null
 let qrPreviewObjectUrl = ''
 
@@ -185,27 +186,46 @@ function dotType(style: string): string {
 async function renderQrPreview(): Promise<void> {
   try {
     const dark = config.qrDarkColor || '#1F2329'
+    const logo = config.qrLogoUrl ? await toDataUrl(config.qrLogoUrl) : undefined
     const qr = new QRCodeStyling({
       width: 360,
       height: 360,
       type: 'canvas',
       data: PREVIEW_QR_DATA,
       margin: 0,
-      qrOptions: { errorCorrectionLevel: config.qrLogoUrl ? 'H' : 'M' },
+      qrOptions: { errorCorrectionLevel: logo ? 'H' : 'M' },
       dotsOptions: { color: dark, type: (config.qrStyle || 'rounded') as never },
       cornersSquareOptions: { color: dark, type: dotType(config.qrStyle) as never },
       cornersDotOptions: { color: dark, type: (config.qrStyle === 'dots' ? 'dot' : 'square') as never },
-      backgroundOptions: { color: config.qrLightColor || '#FFFFFF' },
-      image: config.qrLogoUrl || undefined,
+      backgroundOptions: { color: config.qrLightColor === 'transparent' ? 'rgba(0,0,0,0)' : (config.qrLightColor || '#FFFFFF') },
+      image: logo,
       imageOptions: { crossOrigin: 'anonymous', margin: 4, imageSize: 0.35, hideBackgroundDots: true },
     })
     const blob = (await qr.getRawData('png')) as Blob | null
-    if (!blob) return
+    if (!blob) throw new Error('二维码生成结果为空')
     if (qrPreviewObjectUrl) URL.revokeObjectURL(qrPreviewObjectUrl)
     qrPreviewObjectUrl = URL.createObjectURL(blob)
     qrPreviewUrl.value = qrPreviewObjectUrl
+    qrPreviewError.value = ''
+  } catch (err) {
+    qrPreviewError.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+/** 把图片取成 dataURL,避免 canvas 绘制时受跨域/签名影响 */
+async function toDataUrl(url: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(url, { credentials: 'same-origin' })
+    if (!res.ok) return undefined
+    const blob = await res.blob()
+    return await new Promise<string | undefined>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined)
+      reader.onerror = () => resolve(undefined)
+      reader.readAsDataURL(blob)
+    })
   } catch {
-    /* 预览失败不影响保存 */
+    return undefined
   }
 }
 
@@ -521,7 +541,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                 <div class="panel__icon is-violet"><QrCode :size="18" /></div>
                 <div>
                   <h3 class="panel__title">二维码</h3>
-                  <p class="panel__desc">尺寸、样式、颜色与 LOGO，下方实时预览成品</p>
+                  <p class="panel__desc">调整样式、颜色与 LOGO，左侧实时预览成品</p>
                 </div>
               </header>
               <div class="qr-editor">
@@ -552,7 +572,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                         alt="二维码预览"
                         draggable="false"
                       />
-                      <span v-else>二维码</span>
+                      <span v-else>{{ qrPreviewError || '二维码' }}</span>
                     </div>
                     <div
                       v-if="config.templateImageUrl && qrPreviewUrl"
@@ -581,40 +601,55 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                 </div>
 
                 <div class="qr-editor__controls">
-                  <div class="field-grid">
-                    <div class="field">
-                      <label>点样式</label>
-                      <ElSelect v-model="config.qrStyle">
-                        <ElOption label="圆点" value="rounded" />
-                        <ElOption label="圆角方块" value="extra-rounded" />
-                        <ElOption label="小圆点" value="dots" />
-                        <ElOption label="经典" value="classy" />
-                        <ElOption label="优雅圆角" value="classy-rounded" />
-                        <ElOption label="方块" value="square" />
-                      </ElSelect>
-                    </div>
-                    <div class="field">
-                      <label>前景色</label>
-                      <ElColorPicker v-model="config.qrDarkColor" @active-change="(c) => onActiveColor('qrDarkColor', c)" />
-                    </div>
-                    <div class="field">
-                      <label>底色</label>
-                      <div class="field__inline">
-                        <ElSwitch v-model="qrBgTransparent" />
-                        <span class="field__label">透明</span>
-                        <ElColorPicker
-                          v-model="qrLightPicker"
-                          :disabled="qrBgTransparent"
-                          @active-change="(c) => onActiveColor('qrLightColor', c)"
-                        />
-                      </div>
-                    </div>
-                    <div class="field">
-                      <label>居中 LOGO</label>
-                      <ImageUploader v-model="config.qrLogoUrl" label="LOGO" loose hint="正方形透明 PNG 最佳" />
+                  <div class="field">
+                    <label>点样式</label>
+                    <ElSelect v-model="config.qrStyle">
+                      <ElOption label="圆点" value="rounded" />
+                      <ElOption label="圆角方块" value="extra-rounded" />
+                      <ElOption label="小圆点" value="dots" />
+                      <ElOption label="经典" value="classy" />
+                      <ElOption label="优雅圆角" value="classy-rounded" />
+                      <ElOption label="方块" value="square" />
+                    </ElSelect>
+                  </div>
+                  <div class="field">
+                    <label>前景色</label>
+                    <div class="color-line">
+                      <ElColorPicker
+                        v-model="config.qrDarkColor"
+                        @active-change="(c) => onActiveColor('qrDarkColor', c)"
+                      />
+                      <code>{{ config.qrDarkColor }}</code>
                     </div>
                   </div>
-                  <p class="panel__tip">开启透明底色后,二维码直接叠在背景图上;开启 LOGO 会自动使用高容错等级。</p>
+                  <div class="field">
+                    <label>底色</label>
+                    <div class="color-line">
+                      <ElColorPicker
+                        v-model="qrLightPicker"
+                        :disabled="qrBgTransparent"
+                        @active-change="(c) => onActiveColor('qrLightColor', c)"
+                      />
+                      <code>{{ qrBgTransparent ? '透明' : config.qrLightColor }}</code>
+                    </div>
+                  </div>
+                  <div class="set-row set-row--plain">
+                    <div class="set-row__text">
+                      <span>透明底色</span>
+                      <small>直接叠在背景图上</small>
+                    </div>
+                    <ElSwitch v-model="qrBgTransparent" />
+                  </div>
+                  <div class="field">
+                    <label>居中 LOGO</label>
+                    <ImageUploader
+                      v-model="config.qrLogoUrl"
+                      label="LOGO"
+                      :preview-size="48"
+                      loose
+                      hint="PNG 透明底最佳"
+                    />
+                  </div>
                 </div>
               </div>
             </section>
@@ -628,26 +663,43 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
                 </div>
               </header>
               <div class="set-list">
-                <div class="set-row">
+                <div class="set-row set-row--plain">
                   <div class="set-row__text"><span>透明背景</span><small>透出模板底图，适合浅色背景</small></div>
                   <ElSwitch v-model="codeBgTransparent" />
                 </div>
               </div>
-              <div class="field-grid code-colors">
+              <div class="field-row code-colors">
                 <div class="field">
                   <label>文字底色</label>
-                  <ElColorPicker
-                    v-model="codeBgPicker"
-                    :disabled="codeBgTransparent"
-                    @active-change="(c) => onActiveColor('codeBgColor', c)"
-                  />
+                  <div class="color-line">
+                    <ElColorPicker
+                      v-model="codeBgPicker"
+                      :disabled="codeBgTransparent"
+                      @active-change="(c) => onActiveColor('codeBgColor', c)"
+                    />
+                    <code>{{ codeBgTransparent ? '透明' : config.codeBgColor }}</code>
+                  </div>
                 </div>
                 <div class="field">
                   <label>文字颜色</label>
-                  <ElColorPicker
-                    v-model="config.codeTextColor"
-                    @active-change="(c) => onActiveColor('codeTextColor', c)"
-                  />
+                  <div class="color-line">
+                    <ElColorPicker
+                      v-model="config.codeTextColor"
+                      @active-change="(c) => onActiveColor('codeTextColor', c)"
+                    />
+                    <code>{{ config.codeTextColor }}</code>
+                  </div>
+                </div>
+              </div>
+              <div class="code-sample">
+                <span class="code-sample__label">效果预览</span>
+                <div
+                  class="code-sample__box"
+                  :class="{ 'is-transparent': codeBgTransparent }"
+                  :style="{ background: codeBgTransparent ? 'transparent' : config.codeBgColor }"
+                >
+                  <strong :style="{ color: config.codeTextColor }">3 人用餐</strong>
+                  <span :style="{ color: config.codeTextColor }">券码 V202611290000000001</span>
                 </div>
               </div>
               <p class="panel__tip">券码文字与二维码同宽，固定在二维码下方；空间不足时自动翻到上方。</p>
@@ -986,15 +1038,16 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
 }
 
 .qr-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
 }
 
 .qr-editor__preview {
-  width: 100%;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .qr-editor__stage {
@@ -1080,7 +1133,7 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 320px;
+  width: 240px;
   max-width: 100%;
   margin: 14px auto 0;
   font-size: 12px;
@@ -1102,18 +1155,94 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
 }
 
 .qr-editor__controls {
-  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   min-width: 0;
 }
 
-.field-grid {
+.field-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 24px;
+  gap: 16px;
+}
+
+.color-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  code {
+    flex: 1;
+    min-width: 0;
+    max-width: 132px;
+    padding: 5px 8px;
+    border: 1px solid #eef0f3;
+    border-radius: 6px;
+    background: #f8f9fb;
+    color: #475467;
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.set-row--plain {
+  padding: 0;
 }
 
 .code-colors {
-  margin-top: 10px;
+  margin-top: 12px;
+}
+
+.code-sample {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 12px;
+  border: 1px dashed #e4e7ec;
+  border-radius: 12px;
+  background: #fafbfc;
+}
+
+.code-sample__label {
+  align-self: flex-start;
+  font-size: 12px;
+  color: #98a2b3;
+}
+
+.code-sample__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 220px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.08);
+
+  strong {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  span {
+    font-size: 10px;
+    line-height: 1.4;
+    opacity: 0.7;
+    word-break: break-all;
+  }
+
+  &.is-transparent {
+    box-shadow: none;
+    border: 1px dashed #d0d5dd;
+  }
 }
 
 .field {
@@ -1125,17 +1254,6 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
     font-size: 12px;
     color: #667085;
   }
-}
-
-.field__inline {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.field__label {
-  font-size: 12px;
-  color: #667085;
 }
 
 .save-bar {
@@ -1184,6 +1302,11 @@ const fmt = (t?: string) => (t ? t.replace('T', ' ').slice(0, 19) : '—')
 @media (max-width: 720px) {
   .stat-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qr-editor {
+    grid-template-columns: 1fr;
+    gap: 20px;
   }
 }
 
