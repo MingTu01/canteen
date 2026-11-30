@@ -208,9 +208,8 @@ const brandingForm = ref<{
   logoUrl: string
   imageUrl: string
   terminalBackgroundUrl: string
-  h5BannerUrl: string
   description: string
-}>({ logoUrl: '', imageUrl: '', terminalBackgroundUrl: '', h5BannerUrl: '', description: '' })
+}>({ logoUrl: '', imageUrl: '', terminalBackgroundUrl: '', description: '' })
 
 const openBranding = (row: Store) => {
   brandingStore.value = row
@@ -218,7 +217,6 @@ const openBranding = (row: Store) => {
     logoUrl: row.logoUrl || '',
     imageUrl: row.imageUrl || '',
     terminalBackgroundUrl: row.terminalBackgroundUrl || '',
-    h5BannerUrl: row.h5BannerUrl || '',
     description: row.description || '',
   }
   brandingVisible.value = true
@@ -411,17 +409,6 @@ onMounted(fetchStores)
               v-model="brandingForm.terminalBackgroundUrl"
               label="终端背景"
               hint="取餐终端待机页的主图/背景(建议 16:9 横图,留白以显示按钮)"
-              :preview-size="120"
-              loose
-            />
-          </div>
-
-          <div>
-            <label class="mb-1.5 block text-sm font-medium text-text">H5 顶部 Banner(可选)</label>
-            <ImageUploader
-              v-model="brandingForm.h5BannerUrl"
-              label="H5 Banner"
-              hint="H5 订餐端首页顶部 banner(可选,留空则显示食堂名)"
               :preview-size="120"
               loose
             />

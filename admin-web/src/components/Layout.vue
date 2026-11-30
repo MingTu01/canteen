@@ -47,6 +47,7 @@ import {
 } from 'lucide-vue-next'
 import { normalizeList } from '@/utils/list'
 import { useDownloadCenter } from '@/composables/useDownloadCenter'
+import { site, applyDocTitle } from '@/site'
 
 interface MenuItem {
   path: string
@@ -91,6 +92,7 @@ const menuItems: MenuItem[] = [
   { path: '/dish', name: '菜品管理', icon: ChefHat, roles: [1, 2, 5, 6] },
   { path: '/menu', name: '菜单管理', icon: BookOpen, roles: [1, 2, 5, 6] },
   { path: '/order', name: '订单管理', icon: ClipboardList, roles: [1, 2, 6] },
+  { path: '/voucher', name: '餐券管理', icon: Ticket, roles: [1, 2, 6] },
   { path: '/order-summary', name: '订餐汇总', icon: FileSpreadsheet, roles: [1, 2, 5, 6] },
   { path: '/employee', name: '员工管理', icon: Users, roles: [1, 2, 6] },
   { path: '/department', name: '部门管理', icon: Building2, roles: [1, 2, 6] },
@@ -101,11 +103,11 @@ const menuItems: MenuItem[] = [
   { path: '/material', name: '库存管理', icon: Package, roles: [1, 2, 5, 6] },
   { path: '/feedback', name: '反馈评价', icon: MessageSquare, roles: [1, 2, 6] },
   { path: '/group-order', name: '团体订餐', icon: Users, roles: [1, 2, 6] },
-  { path: '/voucher', name: '餐券管理', icon: Ticket, roles: [1, 2, 6] },
   { path: '/report', name: '报表统计', icon: BarChart3, roles: [1, 2, 4, 6] },
   { path: '/settlement', name: '日终对账', icon: CalendarCheck, roles: [1, 2, 4, 6] },
   { path: '/recharge', name: '充值记录', icon: Wallet, roles: [1, 2, 4, 6] },
   { path: '/store', name: '食堂管理', icon: StoreIcon, roles: [1] },
+  { path: '/store-profile', name: '门店信息', icon: StoreIcon, roles: [2] },
   { path: '/admin', name: '账号管理', icon: UserCog, roles: [1] },
   { path: '/settings', name: '系统设置', icon: Settings, roles: [1] },
   { path: '/backup', name: '备份恢复', icon: DatabaseBackup, roles: [1, 2] },
@@ -139,6 +141,12 @@ const fetchCurrentStore = async () => {
 
 // storeId 变化时(切换食堂)重新拉取
 watch(() => authStore.storeId, fetchCurrentStore)
+
+// 门店账号登录:浏览器标签标题使用门店名称;超管使用站点名称
+watch(
+  [() => currentStore.value?.name, () => route.meta.title],
+  () => applyDocTitle(route.meta.title as string | undefined, currentStore.value?.name),
+)
 
 const handleCommand = async (command: string | number | object) => {
   if (command === 'logout') {
@@ -232,7 +240,7 @@ onBeforeUnmount(() => {
           <Utensils class="h-5 w-5 text-white" />
         </div>
         <span v-if="!collapsed" class="truncate text-base font-bold text-text">
-          {{ currentStore?.name || '企业智慧食堂' }}
+          {{ currentStore?.name || site.name }}
         </span>
       </div>
 
@@ -299,7 +307,7 @@ onBeforeUnmount(() => {
             <Utensils class="h-5 w-5 text-white" />
           </div>
           <span class="truncate text-base font-bold text-text">
-            {{ currentStore?.name || '企业智慧食堂' }}
+            {{ currentStore?.name || site.name }}
           </span>
         </div>
         <!-- 当前食堂标识(超管切换后显示) -->
@@ -480,8 +488,24 @@ onBeforeUnmount(() => {
       </header>
 
       <!-- Main -->
-      <main class="flex-1 overflow-y-auto">
-        <slot />
+      <main class="flex flex-1 flex-col overflow-y-auto">
+        <div class="flex-1">
+          <slot />
+        </div>
+        <!-- 备案号:登录后每页可见,满足首页底部展示要求 -->
+        <footer
+          v-if="site.icpEnabled && site.icpNumber"
+          class="shrink-0 border-t border-border/60 px-4 py-3 text-center"
+        >
+          <a
+            :href="'https://beian.miit.gov.cn/'"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-xs text-text-muted transition-colors hover:text-primary"
+          >
+            {{ site.icpNumber }}
+          </a>
+        </footer>
       </main>
     </div>
 

@@ -12,6 +12,7 @@ import './style.css'
 import App from './App.vue'
 import router from './router'
 import { startVersionCheck } from './composables/useVersionCheck'
+import { loadSiteConfig, applyDocTitle } from './site'
 
 // 版本检测:浏览器缓存自动刷新
 startVersionCheck()
@@ -37,3 +38,6 @@ app.config.errorHandler = (err) => {
 }
 
 app.mount('#app')
+
+// 站点名称加载完成后刷新标签页标题
+void loadSiteConfig().then(() => applyDocTitle(router.currentRoute.value.meta.title as string | undefined))

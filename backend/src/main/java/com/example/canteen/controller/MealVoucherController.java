@@ -57,10 +57,11 @@ public class MealVoucherController {
     @GetMapping("/my-issued")
     public ApiResponse<Map<String, Object>> myIssued(
             @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         Employee emp = currentEmployee();
-        IPage<MealVoucher> p = voucherService.myIssued(emp.getStoreId(), emp.getId(), status, page, size);
+        IPage<MealVoucher> p = voucherService.myIssued(emp.getStoreId(), emp.getId(), status, date, page, size);
         return ApiResponse.page(p.getRecords(), p.getTotal(), (int) p.getCurrent(), (int) p.getSize());
     }
 

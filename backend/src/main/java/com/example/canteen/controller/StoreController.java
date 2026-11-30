@@ -208,6 +208,92 @@ public class StoreController {
     }
 
     /**
+     * 门店自助维护:更新当前登录食堂的基本资料与品牌资源。
+     * 仅允许修改名称/地址/电话/简介/品牌图片;食堂编码、状态、安全码不可通过本接口修改。
+     */
+    @OperationLog(value = "更新本店信息", detail = "'门店资料自助更新'")
+    @PutMapping("/current")
+    public ApiResponse<Store> updateCurrentStore(@RequestBody Map<String, Object> body) {
+        SecurityContext.checkStoreAdminOrAbove("仅门店管理员可修改本店信息");
+        Long sid = SecurityContext.currentStoreId();
+        if (sid == null || sid == 0) {
+            throw new BusinessException("当前账号未关联食堂");
+        }
+        Store store = storeService.getStoreById(sid);
+        if (store == null) {
+            throw new BusinessException("食堂不存在");
+        }
+        if (body.containsKey("name")) {
+            String name = body.get("name") == null ? "" : String.valueOf(body.get("name")).trim();
+            if (name.isEmpty()) {
+                throw new BusinessException("食堂名称不能为空");
+            }
+            if (name.length() > 50) {
+                throw new BusinessException("食堂名称不能超过 50 个字符");
+            }
+            store.setName(name);
+        }
+        if (body.containsKey("address")) {
+            String address = body.get("address") == null ? "" : String.valueOf(body.get("address")).trim();
+            if (address.length() > 120) {
+                throw new BusinessException("地址不能超过 120 个字符");
+            }
+            store.setAddress(address);
+        }
+        if (body.containsKey("phone")) {
+            String phone = body.get("phone") == null ? "" : String.valueOf(body.get("phone")).trim();
+            if (phone.length() > 20) {
+                throw new BusinessException("联系电话不能超过 20 个字符");
+            }
+            store.setPhone(phone);
+        }
+        if (body.containsKey("description")) {
+            String description = body.get("description") == null ? "" : String.valueOf(body.get("description")).trim();
+            if (description.length() > 200) {
+                throw new BusinessException("食堂简介不能超过 200 个字符");
+            }
+            store.setDescription(description);
+        }
+        if (body.containsKey("logoUrl")) {
+            String url = body.get("logoUrl") == null ? null : String.valueOf(body.get("logoUrl"));
+            validateBrandingUrl(url);
+            store.setLogoUrl(url);
+        }
+        if (body.containsKey("imageUrl")) {
+            String url = body.get("imageUrl") == null ? null : String.valueOf(body.get("imageUrl"));
+            validateBrandingUrl(url);
+            store.setImageUrl(url);
+        }
+        if (body.containsKey("terminalBackgroundUrl")) {
+            String url = body.get("terminalBackgroundUrl") == null ? null : String.valueOf(body.get("terminalBackgroundUrl"));
+            validateBrandingUrl(url);
+            store.setTerminalBackgroundUrl(url);
+        }
+        if (body.containsKey("h5BannerUrl")) {
+            String url = body.get("h5BannerUrl") == null ? null : String.valueOf(body.get("h5BannerUrl"));
+            validateBrandingUrl(url);
+            store.setH5BannerUrl(url);
+        }
+        return ApiResponse.success(storeService.updateStore(store));
+    }
+
+    /** 门店自助重置本店安全码(重置后旧安全码绑定的终端需重新绑定)。 */
+    @OperationLog(value = "重置本店安全码", detail = "'门店自助重置安全码'")
+    @PostMapping("/current/reset-security-code")
+    public ApiResponse<Map<String, Object>> resetCurrentSecurityCode() {
+        SecurityContext.checkStoreAdminOrAbove("仅门店管理员可重置本店安全码");
+        Long sid = SecurityContext.currentStoreId();
+        if (sid == null || sid == 0) {
+            throw new BusinessException("当前账号未关联食堂");
+        }
+        Store store = storeService.getStoreById(sid);
+        if (store == null) {
+            throw new BusinessException("食堂不存在");
+        }
+        return ApiResponse.success(rotateSecurityCode(store));
+    }
+
+    /**
      * 超管切换"当前管理食堂"。
      * 实现方式:重签 JWT token,把 storeId 设为目标食堂,role 保持 1(超管)。
      * 这样超管既能跨店权限,又能锁定当前管理食堂的数据视图。
@@ -294,6 +380,11 @@ public class StoreController {
         if (store == null) {
             throw new BusinessException("食堂不存在");
         }
+        return ApiResponse.success(rotateSecurityCode(store));
+    }
+
+    /** 生成并保存新的安全码,返回 id/name/securityCode */
+    private Map<String, Object> rotateSecurityCode(Store store) {
         String newCode = generateSecurityCode();
         store.setSecurityCode(newCode);
         // 通过 storeService.updateStore 保存(会同步更新 updatedAt,作为 ETag 源)
@@ -303,7 +394,7 @@ public class StoreController {
         result.put("id", store.getId());
         result.put("name", store.getName());
         result.put("securityCode", newCode);
-        return ApiResponse.success(result);
+        return result;
     }
 
     /** 生成 8 位安全码(大小写字母+数字,排除易混淆字符 0/O/1/I/l) */

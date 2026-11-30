@@ -11,6 +11,11 @@ export interface VoucherConfig {
   qrY: number
   qrSize: number
   qrStyle: string
+  qrEyeStyle: string
+  qrLevel: string
+  qrGradient: string
+  qrGradientColor: string
+  qrMargin: number
   qrDarkColor: string
   qrLightColor: string
   qrLogoUrl: string
@@ -19,11 +24,17 @@ export interface VoucherConfig {
   peopleX: number
   peopleY: number
   peopleFont: number
+  peopleFontFamily: string
+  peopleBold: boolean
+  peopleVisible: boolean
   peopleColor: string
   peopleBgColor: string
   codeX: number
   codeY: number
   codeFont: number
+  codeFontFamily: string
+  codeBold: boolean
+  codeVisible: boolean
 }
 
 /** 当前员工餐券权限 */
@@ -45,6 +56,11 @@ export interface VoucherIssueResult {
   qrY: number
   qrSize: number
   qrStyle: string
+  qrEyeStyle: string
+  qrLevel: string
+  qrGradient: string
+  qrGradientColor: string
+  qrMargin: number
   qrDarkColor: string
   qrLightColor: string
   qrLogoUrl: string
@@ -53,11 +69,17 @@ export interface VoucherIssueResult {
   peopleX: number
   peopleY: number
   peopleFont: number
+  peopleFontFamily: string
+  peopleBold: boolean
+  peopleVisible: boolean
   peopleColor: string
   peopleBgColor: string
   codeX: number
   codeY: number
   codeFont: number
+  codeFontFamily: string
+  codeBold: boolean
+  codeVisible: boolean
 }
 
 /** 餐券记录 */
@@ -107,6 +129,8 @@ export function issueVoucher(data: {
 
 export function getMyIssued(params: {
   status?: number
+  /** 只查某个自然日(yyyy-MM-dd),不传为全部 */
+  date?: string
   page?: number
   size?: number
 }): Promise<PageResult<VoucherRecord>> {

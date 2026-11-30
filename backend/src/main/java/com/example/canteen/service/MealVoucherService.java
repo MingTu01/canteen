@@ -63,6 +63,11 @@ public class MealVoucherService {
     private static final String KEY_QR_Y = "voucher_qr_y";
     private static final String KEY_QR_SIZE = "voucher_qr_size";
     private static final String KEY_QR_STYLE = "voucher_qr_style";
+    private static final String KEY_QR_EYE = "voucher_qr_eye_style";
+    private static final String KEY_QR_LEVEL = "voucher_qr_level";
+    private static final String KEY_QR_GRADIENT = "voucher_qr_gradient";
+    private static final String KEY_QR_GRADIENT_COLOR = "voucher_qr_gradient_color";
+    private static final String KEY_QR_MARGIN = "voucher_qr_margin";
     private static final String KEY_QR_DARK = "voucher_qr_dark_color";
     private static final String KEY_QR_LIGHT = "voucher_qr_light_color";
     private static final String KEY_QR_LOGO = "voucher_qr_logo_url";
@@ -71,11 +76,17 @@ public class MealVoucherService {
     private static final String KEY_PEOPLE_X = "voucher_people_x";
     private static final String KEY_PEOPLE_Y = "voucher_people_y";
     private static final String KEY_PEOPLE_FONT = "voucher_people_font";
+    private static final String KEY_PEOPLE_FAMILY = "voucher_people_font_family";
+    private static final String KEY_PEOPLE_BOLD = "voucher_people_bold";
+    private static final String KEY_PEOPLE_VISIBLE = "voucher_people_visible";
     private static final String KEY_PEOPLE_COLOR = "voucher_people_color";
     private static final String KEY_PEOPLE_BG = "voucher_people_bg_color";
     private static final String KEY_CODE_X = "voucher_code_x";
     private static final String KEY_CODE_Y = "voucher_code_y";
     private static final String KEY_CODE_FONT = "voucher_code_font";
+    private static final String KEY_CODE_FAMILY = "voucher_code_font_family";
+    private static final String KEY_CODE_BOLD = "voucher_code_bold";
+    private static final String KEY_CODE_VISIBLE = "voucher_code_visible";
 
     private static final String DEF_ENABLED = "true";
     private static final String DEF_MAX_PEOPLE = "10";
@@ -85,6 +96,11 @@ public class MealVoucherService {
     private static final String DEF_QR_Y = "0.42";
     private static final String DEF_QR_SIZE = "0.32";
     private static final String DEF_QR_STYLE = "rounded";
+    private static final String DEF_QR_EYE = "auto";
+    private static final String DEF_QR_LEVEL = "M";
+    private static final String DEF_QR_GRADIENT = "none";
+    private static final String DEF_QR_GRADIENT_COLOR = "#0065FD";
+    private static final String DEF_QR_MARGIN = "0";
     private static final String DEF_QR_DARK = "#1F2329";
     private static final String DEF_QR_LIGHT = "#FFFFFF";
     private static final String DEF_QR_LOGO = "";
@@ -93,11 +109,24 @@ public class MealVoucherService {
     private static final String DEF_PEOPLE_X = "0.34";
     private static final String DEF_PEOPLE_Y = "0.75";
     private static final String DEF_PEOPLE_FONT = "0.055";
+    private static final String DEF_PEOPLE_FAMILY = "default";
+    private static final String DEF_PEOPLE_BOLD = "true";
+    private static final String DEF_PEOPLE_VISIBLE = "true";
     private static final String DEF_PEOPLE_COLOR = "#1F2329";
     private static final String DEF_PEOPLE_BG = "transparent";
     private static final String DEF_CODE_X = "0.34";
     private static final String DEF_CODE_Y = "0.83";
     private static final String DEF_CODE_FONT = "0.038";
+    private static final String DEF_CODE_FAMILY = "default";
+    private static final String DEF_CODE_BOLD = "false";
+    private static final String DEF_CODE_VISIBLE = "true";
+
+    /** 可选的免费商用字体(全部为 OFL 协议) */
+    private static final Set<String> FONT_FAMILIES = Set.of("default", "sans", "sansMedium", "serif", "serifBold");
+    /** 码眼样式:auto=跟随码点样式 */
+    private static final Set<String> QR_EYE_STYLES = Set.of("auto", "square", "rounded", "dot");
+    private static final Set<String> QR_LEVELS = Set.of("L", "M", "Q", "H");
+    private static final Set<String> QR_GRADIENTS = Set.of("none", "linear", "radial");
 
     private final MealVoucherMapper voucherMapper;
     private final MealVoucherStaffMapper staffMapper;
@@ -134,6 +163,11 @@ public class MealVoucherService {
         map.put("qrY", parseDouble(readConfig(storeId, KEY_QR_Y, DEF_QR_Y), 0.42));
         map.put("qrSize", parseDouble(readConfig(storeId, KEY_QR_SIZE, DEF_QR_SIZE), 0.32));
         map.put("qrStyle", readConfig(storeId, KEY_QR_STYLE, DEF_QR_STYLE));
+        map.put("qrEyeStyle", readConfig(storeId, KEY_QR_EYE, DEF_QR_EYE));
+        map.put("qrLevel", readConfig(storeId, KEY_QR_LEVEL, DEF_QR_LEVEL));
+        map.put("qrGradient", readConfig(storeId, KEY_QR_GRADIENT, DEF_QR_GRADIENT));
+        map.put("qrGradientColor", readConfig(storeId, KEY_QR_GRADIENT_COLOR, DEF_QR_GRADIENT_COLOR));
+        map.put("qrMargin", parseDouble(readConfig(storeId, KEY_QR_MARGIN, DEF_QR_MARGIN), 0));
         map.put("qrDarkColor", readConfig(storeId, KEY_QR_DARK, DEF_QR_DARK));
         map.put("qrLightColor", readConfig(storeId, KEY_QR_LIGHT, DEF_QR_LIGHT));
         map.put("qrLogoUrl", readConfig(storeId, KEY_QR_LOGO, DEF_QR_LOGO));
@@ -142,11 +176,17 @@ public class MealVoucherService {
         map.put("peopleX", parseDouble(readConfig(storeId, KEY_PEOPLE_X, DEF_PEOPLE_X), 0.34));
         map.put("peopleY", parseDouble(readConfig(storeId, KEY_PEOPLE_Y, DEF_PEOPLE_Y), 0.75));
         map.put("peopleFont", parseDouble(readConfig(storeId, KEY_PEOPLE_FONT, DEF_PEOPLE_FONT), 0.055));
+        map.put("peopleFontFamily", readConfig(storeId, KEY_PEOPLE_FAMILY, DEF_PEOPLE_FAMILY));
+        map.put("peopleBold", Boolean.parseBoolean(readConfig(storeId, KEY_PEOPLE_BOLD, DEF_PEOPLE_BOLD)));
+        map.put("peopleVisible", Boolean.parseBoolean(readConfig(storeId, KEY_PEOPLE_VISIBLE, DEF_PEOPLE_VISIBLE)));
         map.put("peopleColor", readConfig(storeId, KEY_PEOPLE_COLOR, DEF_PEOPLE_COLOR));
         map.put("peopleBgColor", readConfig(storeId, KEY_PEOPLE_BG, DEF_PEOPLE_BG));
         map.put("codeX", parseDouble(readConfig(storeId, KEY_CODE_X, DEF_CODE_X), 0.34));
         map.put("codeY", parseDouble(readConfig(storeId, KEY_CODE_Y, DEF_CODE_Y), 0.83));
         map.put("codeFont", parseDouble(readConfig(storeId, KEY_CODE_FONT, DEF_CODE_FONT), 0.038));
+        map.put("codeFontFamily", readConfig(storeId, KEY_CODE_FAMILY, DEF_CODE_FAMILY));
+        map.put("codeBold", Boolean.parseBoolean(readConfig(storeId, KEY_CODE_BOLD, DEF_CODE_BOLD)));
+        map.put("codeVisible", Boolean.parseBoolean(readConfig(storeId, KEY_CODE_VISIBLE, DEF_CODE_VISIBLE)));
         return map;
     }
 
@@ -184,6 +224,28 @@ public class MealVoucherService {
             }
             upsertStoreConfig(storeId, KEY_QR_STYLE, style);
         }
+        if (dto.getQrEyeStyle() != null) {
+            String eye = dto.getQrEyeStyle().trim();
+            if (!QR_EYE_STYLES.contains(eye)) throw new BusinessException("不支持的二维码码眼样式");
+            upsertStoreConfig(storeId, KEY_QR_EYE, eye);
+        }
+        if (dto.getQrLevel() != null) {
+            String level = dto.getQrLevel().trim().toUpperCase();
+            if (!QR_LEVELS.contains(level)) throw new BusinessException("不支持的二维码容错等级");
+            upsertStoreConfig(storeId, KEY_QR_LEVEL, level);
+        }
+        if (dto.getQrGradient() != null) {
+            String gradient = dto.getQrGradient().trim();
+            if (!QR_GRADIENTS.contains(gradient)) throw new BusinessException("不支持的二维码渐变方式");
+            upsertStoreConfig(storeId, KEY_QR_GRADIENT, gradient);
+        }
+        if (dto.getQrGradientColor() != null) {
+            upsertStoreConfig(storeId, KEY_QR_GRADIENT_COLOR,
+                    normalizeColor(dto.getQrGradientColor(), DEF_QR_GRADIENT_COLOR));
+        }
+        if (dto.getQrMargin() != null) {
+            upsertStoreConfig(storeId, KEY_QR_MARGIN, String.valueOf(clamp(dto.getQrMargin(), 0, 0.1)));
+        }
         if (dto.getQrDarkColor() != null) {
             upsertStoreConfig(storeId, KEY_QR_DARK, normalizeColor(dto.getQrDarkColor(), "#1F2329"));
         }
@@ -208,6 +270,17 @@ public class MealVoucherService {
         if (dto.getPeopleFont() != null) {
             upsertStoreConfig(storeId, KEY_PEOPLE_FONT, String.valueOf(clamp01(dto.getPeopleFont())));
         }
+        if (dto.getPeopleFontFamily() != null) {
+            String family = dto.getPeopleFontFamily().trim();
+            if (!FONT_FAMILIES.contains(family)) throw new BusinessException("不支持的人数文字字体");
+            upsertStoreConfig(storeId, KEY_PEOPLE_FAMILY, family);
+        }
+        if (dto.getPeopleBold() != null) {
+            upsertStoreConfig(storeId, KEY_PEOPLE_BOLD, dto.getPeopleBold() ? "true" : "false");
+        }
+        if (dto.getPeopleVisible() != null) {
+            upsertStoreConfig(storeId, KEY_PEOPLE_VISIBLE, dto.getPeopleVisible() ? "true" : "false");
+        }
         if (dto.getPeopleColor() != null) {
             upsertStoreConfig(storeId, KEY_PEOPLE_COLOR, normalizeColor(dto.getPeopleColor(), DEF_PEOPLE_COLOR));
         }
@@ -222,6 +295,17 @@ public class MealVoucherService {
         }
         if (dto.getCodeFont() != null) {
             upsertStoreConfig(storeId, KEY_CODE_FONT, String.valueOf(clamp01(dto.getCodeFont())));
+        }
+        if (dto.getCodeFontFamily() != null) {
+            String family = dto.getCodeFontFamily().trim();
+            if (!FONT_FAMILIES.contains(family)) throw new BusinessException("不支持的券码文字字体");
+            upsertStoreConfig(storeId, KEY_CODE_FAMILY, family);
+        }
+        if (dto.getCodeBold() != null) {
+            upsertStoreConfig(storeId, KEY_CODE_BOLD, dto.getCodeBold() ? "true" : "false");
+        }
+        if (dto.getCodeVisible() != null) {
+            upsertStoreConfig(storeId, KEY_CODE_VISIBLE, dto.getCodeVisible() ? "true" : "false");
         }
     }
 
@@ -434,6 +518,11 @@ public class MealVoucherService {
         result.put("qrY", cfg.get("qrY"));
         result.put("qrSize", cfg.get("qrSize"));
         result.put("qrStyle", cfg.get("qrStyle"));
+        result.put("qrEyeStyle", cfg.get("qrEyeStyle"));
+        result.put("qrLevel", cfg.get("qrLevel"));
+        result.put("qrGradient", cfg.get("qrGradient"));
+        result.put("qrGradientColor", cfg.get("qrGradientColor"));
+        result.put("qrMargin", cfg.get("qrMargin"));
         result.put("qrDarkColor", cfg.get("qrDarkColor"));
         result.put("qrLightColor", cfg.get("qrLightColor"));
         result.put("qrLogoUrl", cfg.get("qrLogoUrl"));
@@ -442,21 +531,31 @@ public class MealVoucherService {
         result.put("peopleX", cfg.get("peopleX"));
         result.put("peopleY", cfg.get("peopleY"));
         result.put("peopleFont", cfg.get("peopleFont"));
+        result.put("peopleFontFamily", cfg.get("peopleFontFamily"));
+        result.put("peopleBold", cfg.get("peopleBold"));
+        result.put("peopleVisible", cfg.get("peopleVisible"));
         result.put("peopleColor", cfg.get("peopleColor"));
         result.put("peopleBgColor", cfg.get("peopleBgColor"));
         result.put("codeX", cfg.get("codeX"));
         result.put("codeY", cfg.get("codeY"));
         result.put("codeFont", cfg.get("codeFont"));
+        result.put("codeFontFamily", cfg.get("codeFontFamily"));
+        result.put("codeBold", cfg.get("codeBold"));
+        result.put("codeVisible", cfg.get("codeVisible"));
         return result;
     }
 
-    /** 我的派发记录 */
-    public IPage<MealVoucher> myIssued(Long storeId, Long employeeId, Integer status, int page, int size) {
+    /** 我的派发记录(date 不为空时只返回该自然日派发的记录) */
+    public IPage<MealVoucher> myIssued(Long storeId, Long employeeId, Integer status, LocalDate date, int page, int size) {
         LambdaQueryWrapper<MealVoucher> w = new LambdaQueryWrapper<MealVoucher>()
                 .eq(MealVoucher::getStoreId, storeId)
                 .eq(MealVoucher::getIssuerId, employeeId)
                 .orderByDesc(MealVoucher::getId);
         if (status != null) w.eq(MealVoucher::getStatus, status);
+        if (date != null) {
+            w.ge(MealVoucher::getCreatedAt, date.atStartOfDay())
+                    .lt(MealVoucher::getCreatedAt, date.plusDays(1).atStartOfDay());
+        }
         return voucherMapper.selectPage(new Page<>(page, size), w);
     }
 
@@ -854,6 +953,12 @@ public class MealVoucherService {
     private double clamp01(double v) {
         if (v < 0) return 0;
         if (v > 1) return 1;
+        return v;
+    }
+
+    private double clamp(double v, double min, double max) {
+        if (v < min) return min;
+        if (v > max) return max;
         return v;
     }
 

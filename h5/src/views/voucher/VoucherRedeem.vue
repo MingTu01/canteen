@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { showFailToast, showSuccessToast } from 'vant'
+import { showFailToast } from 'vant'
 import { BrowserMultiFormatReader } from '@zxing/browser'
 import type { IScannerControls } from '@zxing/browser'
 import { getDailyRedeemRecords, getMyVoucherPermissions, redeemVoucher, verifyVoucher } from '@/api/voucher'
@@ -34,10 +34,12 @@ interface HistoryItem {
   time: string
 }
 
-const AUTO_SECONDS = 3
-const FLOAT_EXTRA_MS = 2000 // 3 秒倒计时结束后再浮空 2 秒,合计 5 秒
-const SAME_CODE_MS = 5000
-const REDEEMED_IGNORE_MS = 30000
+/** 扫码后结果窗口的展示时间 */
+const CARD_SHOW_MS = 5000
+/** 两次核销之间的最短间隔(冷却) */
+const REDEEM_GAP_MS = 2000
+/** 同一个码的重复识别去抖:仅屏蔽摄像头连续多帧的重复触发 */
+const SAME_CODE_MS = 1200
 
 const router = useRouter()
 const loading = ref(true)
@@ -48,7 +50,7 @@ const cameraStarted = ref(false)
 const starting = ref(false)
 const processing = ref(false)
 const card = ref<ScanCard | null>(null)
-const countdown = ref(0)
+const cardEl = ref<HTMLElement | null>(null)
 const history = ref<HistoryItem[]>([])
 const manualOpen = ref(false)
 const manualCode = ref('')
@@ -58,6 +60,15 @@ const calendarOpen = ref(false)
 const summaryLoading = ref(false)
 const summaryDate = ref(todayKey())
 const summary = ref<VoucherDailySummary | null>(null)
+/** 日历最早可选日期:一年前,保证能翻看并选择历史月份(默认 min-date 为今日会导致只能看当月) */
+const calendarMinDate = (() => {
+  const d = new Date()
+  d.setFullYear(d.getFullYear() - 1)
+  d.setHours(0, 0, 0, 0)
+  return d
+})()
+/** 打开日历时定位到当前查看的日期 */
+const calendarSelectedDate = computed(() => new Date(`${summaryDate.value}T00:00:00`))
 
 const wx = isWechatBrowser()
 // 250ms 扫描一次,比默认 500ms 更快识别
@@ -83,11 +94,11 @@ let roiLastHitAt = Date.now()
 let audioCtx: AudioContext | null = null
 let dayRollTimer: number | null = null
 let currentDay = todayKey()
-let countdownTimer: number | null = null
 let hideTimer: number | null = null
 let lastScanCode = ''
 let lastScanAt = 0
-const recentRedeemed = new Map<string, number>()
+/** 核销间隔(冷却)截止时间,点击窗口外可立即清零 */
+let scanLockUntil = 0
 
 onMounted(async () => {
   try {
@@ -112,6 +123,7 @@ onMounted(async () => {
       }
     }, 30000)
     document.addEventListener('visibilitychange', onVisible)
+    document.addEventListener('pointerdown', onDocPointerDown, true)
     // 不自动开启摄像头:微信/浏览器要求由用户手势触发,否则会被静默拒绝
     if (!window.isSecureContext) {
       cameraError.value = '当前页面不是 HTTPS，浏览器会禁止调用摄像头'
@@ -129,7 +141,16 @@ onBeforeUnmount(() => {
   clearTimers()
   if (dayRollTimer !== null) window.clearInterval(dayRollTimer)
   document.removeEventListener('visibilitychange', onVisible)
+  document.removeEventListener('pointerdown', onDocPointerDown, true)
 })
+
+/** 点击结果窗口之外的任意位置:窗口立即消失,并刷新核销间隔 */
+function onDocPointerDown(e: PointerEvent): void {
+  if (!card.value) return
+  const el = cardEl.value
+  if (el && e.target instanceof Node && el.contains(e.target)) return
+  closeCard()
+}
 
 function onVisible(): void {
   if (document.visibilityState !== 'visible') return
@@ -208,7 +229,7 @@ function stopRoiLoop(): void {
 function decodeRoi(): void {
   const video = videoEl.value
   if (!video || !video.videoWidth) return
-  if (processing.value || card.value) return
+  if (isBlocked()) return
   // 设备支持硬件变焦时画面本身已被放大,无需再裁切
   if (zoomSupported.value && zoomLevel.value > 1.2) return
   // 2.5 秒没扫到就逐级收紧取景区域(真实裁切,越近越清晰)
@@ -342,50 +363,49 @@ function explainCameraError(err: unknown, firstErr?: unknown): string {
 
 function isBlocked(): boolean {
   if (processing.value) return true
-  if (card.value && card.value.mode === 'manual') return true
-  if (card.value && !card.value.committed) return true
-  return false
+  // 核销间隔:一次扫码核销后 2 秒内不响应下一次扫码
+  return Date.now() < scanLockUntil
 }
 
 function onDecoded(raw: string): void {
   const code = (raw || '').trim()
   if (!code || isBlocked()) return
   const now = Date.now()
-  const redeemedAt = recentRedeemed.get(code)
-  if (redeemedAt && now - redeemedAt < REDEEMED_IGNORE_MS) return
   if (code === lastScanCode && now - lastScanAt < SAME_CODE_MS) return
   lastScanCode = code
   lastScanAt = now
   roiLastHitAt = now
+  // 扫到码立即提示,不等后端核销结果
+  beep(true)
   void handleCode(code)
 }
 
 async function handleCode(code: string): Promise<void> {
   processing.value = true
-  if (card.value?.committed) commitCardToHistory(card.value)
+  if (card.value) commitCardToHistory(card.value)
   card.value = null
   clearTimers()
   try {
     const p = await verifyVoucher(code)
-    if (p.canRedeem) {
-      beep(true)
-      card.value = {
-        key: `${code}-${Date.now()}`,
-        code,
-        voucherNo: p.voucherNo,
-        issuerName: p.issuerName,
-        peopleCount: p.peopleCount,
-        expireAt: p.expireAt,
-        statusText: '待核销',
-        tone: 'ok',
-        mode: 'auto',
-        committed: false,
-        detail: '',
-      }
-      startCountdown()
-    } else {
+    if (!p.canRedeem) {
       beep(false)
       card.value = buildInvalidCard(code, p)
+      return
+    }
+    // 查询通过后立刻核销,不再等倒计时
+    const r = await redeemVoucher(code)
+    card.value = {
+      key: `${code}-${Date.now()}`,
+      code,
+      voucherNo: r.voucherNo,
+      issuerName: p.issuerName,
+      peopleCount: p.peopleCount,
+      expireAt: p.expireAt,
+      statusText: '已核销',
+      tone: 'ok',
+      mode: 'auto',
+      committed: true,
+      detail: '',
     }
   } catch {
     beep(false)
@@ -403,7 +423,10 @@ async function handleCode(code: string): Promise<void> {
       detail: '无法识别该券码，请核对后重试',
     }
   } finally {
-    if (!card.value || card.value.mode === 'manual') processing.value = false
+    processing.value = false
+    // 每一次扫码核销后重置 2 秒核销间隔
+    scanLockUntil = Date.now() + REDEEM_GAP_MS
+    scheduleHideCard()
   }
 }
 
@@ -429,56 +452,26 @@ function buildInvalidCard(code: string, p: VoucherPreview): ScanCard {
   }
 }
 
-function startCountdown(): void {
-  countdown.value = AUTO_SECONDS
-  countdownTimer = window.setInterval(() => {
-    countdown.value -= 1
-    if (countdown.value <= 0) {
-      clearCountdown()
-      void doAutoRedeem()
-    }
-  }, 1000)
-}
-
-async function doAutoRedeem(): Promise<void> {
-  const current = card.value
-  if (!current || current.mode !== 'auto') return
-  try {
-    const r = await redeemVoucher(current.code)
-    current.voucherNo = r.voucherNo
-    current.statusText = '已核销'
-    current.tone = 'ok'
-    recentRedeemed.set(current.code, Date.now())
-    showSuccessToast('核销成功')
-  } catch {
-    current.statusText = '核销失败'
-    current.tone = 'bad'
-    current.mode = 'manual'
-    current.detail = '核销未完成，请确认后重试'
-    current.committed = true
-    processing.value = false
-    return
-  }
-  current.committed = true
-  processing.value = false
+/** 结果窗口展示 5 秒后自动消失 */
+function scheduleHideCard(): void {
+  if (hideTimer !== null) window.clearTimeout(hideTimer)
   hideTimer = window.setTimeout(() => {
-    if (card.value && card.value.key === current.key) {
-      commitCardToHistory(current)
+    hideTimer = null
+    if (card.value) {
+      commitCardToHistory(card.value)
       card.value = null
     }
-  }, FLOAT_EXTRA_MS)
+  }, CARD_SHOW_MS)
 }
 
+/** 点击窗口外:窗口立即消失,并刷新核销间隔(可马上扫下一张) */
 function closeCard(): void {
   if (!card.value) return
-  const current = card.value
-  if (current.mode === 'manual' && current.tone === 'bad') {
-    recentRedeemed.set(current.code, Date.now() - REDEEMED_IGNORE_MS + SAME_CODE_MS)
-  }
-  commitCardToHistory(current)
+  commitCardToHistory(card.value)
   card.value = null
   clearTimers()
   processing.value = false
+  scanLockUntil = 0
 }
 
 function commitCardToHistory(c: ScanCard): void {
@@ -559,23 +552,25 @@ function beep(ok: boolean): void {
   try {
     const ctx = audioCtx
     if (ctx) {
+      if (ctx.state === 'suspended') void ctx.resume()
       const t = ctx.currentTime
       const osc = ctx.createOscillator()
       const gain = ctx.createGain()
+      // 手机外放偏小,音量按 0.5 输出(约为此前 3.5 倍),配合震动更易感知
+      gain.gain.setValueAtTime(ok ? 0.5 : 0.34, t)
       osc.connect(gain)
       gain.connect(ctx.destination)
-      gain.gain.setValueAtTime(ok ? 0.14 : 0.1, t)
       if (ok) {
-        osc.type = 'sine'
-        osc.frequency.setValueAtTime(880, t)
-        osc.frequency.setValueAtTime(1320, t + 0.1)
+        osc.type = 'triangle'
+        osc.frequency.setValueAtTime(1046, t)
+        osc.frequency.setValueAtTime(1568, t + 0.09)
       } else {
         osc.type = 'square'
-        osc.frequency.setValueAtTime(240, t)
+        osc.frequency.setValueAtTime(300, t)
       }
-      gain.gain.exponentialRampToValueAtTime(0.001, t + (ok ? 0.3 : 0.25))
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (ok ? 0.26 : 0.3))
       osc.start(t)
-      osc.stop(t + (ok ? 0.32 : 0.27))
+      osc.stop(t + (ok ? 0.28 : 0.32))
     }
   } catch {
     /* ignore */
@@ -587,15 +582,7 @@ function beep(ok: boolean): void {
   }
 }
 
-function clearCountdown(): void {
-  if (countdownTimer !== null) {
-    window.clearInterval(countdownTimer)
-    countdownTimer = null
-  }
-}
-
 function clearTimers(): void {
-  clearCountdown()
   if (hideTimer !== null) {
     window.clearTimeout(hideTimer)
     hideTimer = null
@@ -603,9 +590,14 @@ function clearTimers(): void {
 }
 
 async function doWxScan(): Promise<void> {
+  ensureAudio()
   try {
     const code = await scanQrCode()
-    if (code) await handleCode(code)
+    if (code) {
+      // 扫到码立即提示,不等后端核销结果
+      beep(true)
+      await handleCode(code)
+    }
   } catch (err) {
     showFailToast(err instanceof Error ? err.message : '扫码失败')
   }
@@ -641,7 +633,15 @@ function fmt(t?: string): string {
           <span>扫码记录</span>
           <div class="history__actions">
             <span class="history__count">{{ history.length }} 条</span>
-            <button class="history__total-btn" type="button" @click="openSummary">总数</button>
+            <button class="history__total-btn" type="button" aria-label="总数" title="总数" @click="openSummary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" />
+                <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+                <path d="M10 9H8" />
+                <path d="M16 13H8" />
+                <path d="M16 17H8" />
+              </svg>
+            </button>
           </div>
         </div>
         <div v-if="!history.length" class="history__empty">
@@ -665,7 +665,7 @@ function fmt(t?: string): string {
       </section>
 
       <!-- 扫码情况:默认今日,可按日历查看历史 -->
-      <van-popup v-model:show="summaryOpen" position="bottom" round class="summary-pop">
+      <van-popup v-model:show="summaryOpen" round class="summary-pop">
         <div class="summary__head">
           <span class="summary__title">扫码情况</span>
           <button class="summary__date" type="button" @click="calendarOpen = true">
@@ -690,7 +690,10 @@ function fmt(t?: string): string {
       </van-popup>
       <van-calendar
         v-model:show="calendarOpen"
+        switch-mode="year-month"
+        :min-date="calendarMinDate"
         :max-date="new Date()"
+        :default-date="calendarSelectedDate"
         @confirm="onPickDate"
       />
 
@@ -754,7 +757,7 @@ function fmt(t?: string): string {
 
         <!-- 浮空卡片 -->
         <transition name="float">
-          <div v-if="card" class="float-card" :class="card.tone === 'ok' ? 'is-ok' : 'is-bad'">
+          <div v-if="card" ref="cardEl" class="float-card" :class="card.tone === 'ok' ? 'is-ok' : 'is-bad'">
             <div class="fc__top">
               <div class="fc__issuer">
                 <span class="fc__avatar">{{ (card.issuerName || '?').slice(0, 1) }}</span>
@@ -777,30 +780,6 @@ function fmt(t?: string): string {
             </div>
 
             <p v-if="card.detail" class="fc__detail">{{ card.detail }}</p>
-
-            <template v-if="card.mode === 'auto'">
-              <div class="fc__countdown">
-                <span>{{ countdown }} 秒后自动核销</span>
-                <span class="fc__countdown-hint">期间不响应下一次扫码</span>
-              </div>
-              <div class="fc__bar">
-                <div
-                  class="fc__bar-inner"
-                  :style="{ width: `${(countdown / AUTO_SECONDS) * 100}%` }"
-                />
-              </div>
-            </template>
-
-            <van-button
-              v-if="card.mode === 'manual'"
-              type="primary"
-              block
-              round
-              class="fc__confirm"
-              @click="closeCard"
-            >
-              知道了
-            </van-button>
           </div>
         </transition>
       </section>
@@ -876,13 +855,16 @@ function fmt(t?: string): string {
   }
 
   &__total-btn {
-    padding: 3px 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border: 1px solid #ff7a1a;
     border-radius: 999px;
     background: #fff5ec;
     color: #ff7a1a;
-    font-size: 12px;
-    font-weight: 600;
   }
 
   &__empty {
@@ -1264,40 +1246,6 @@ function fmt(t?: string): string {
     font-size: 12px;
     color: #ee0a24;
   }
-
-  &__countdown {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin-top: 10px;
-    font-size: 13px;
-    font-weight: 600;
-    color: #07c160;
-  }
-
-  &__countdown-hint {
-    font-size: 11px;
-    font-weight: 400;
-    color: #969799;
-  }
-
-  &__bar {
-    margin-top: 6px;
-    height: 4px;
-    background: #ebedf0;
-    border-radius: 999px;
-    overflow: hidden;
-  }
-
-  &__bar-inner {
-    height: 100%;
-    background: #07c160;
-    transition: width 1s linear;
-  }
-
-  &__confirm {
-    margin-top: 12px;
-  }
 }
 
 .float-card.is-bad .fc__status {
@@ -1321,10 +1269,12 @@ function fmt(t?: string): string {
 }
 
 .summary-pop {
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  width: min(86vw, 400px);
+  padding: 16px;
   max-height: 70vh;
   display: flex;
   flex-direction: column;
+  border-radius: 16px;
 }
 
 .summary__head {

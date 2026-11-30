@@ -21,6 +21,16 @@ public class MealVoucherConfigDTO {
     private Double qrSize;
     /** 二维码点样式:square/rounded/dots/classy/classy-rounded/extra-rounded */
     private String qrStyle;
+    /** 二维码码眼样式:auto(跟随码点)/square/rounded/dot */
+    private String qrEyeStyle;
+    /** 二维码容错等级:L/M/Q/H */
+    private String qrLevel;
+    /** 码点填充方式:none/linear/radial */
+    private String qrGradient;
+    /** 渐变第二色(第一色为前景色) */
+    private String qrGradientColor;
+    /** 二维码留白(占二维码尺寸比例 0~0.1) */
+    private Double qrMargin;
     /** 二维码前景色(#RRGGBB) */
     private String qrDarkColor;
     /** 二维码底色(#RRGGBB) */
@@ -37,6 +47,12 @@ public class MealVoucherConfigDTO {
     private Double peopleY;
     /** 人数文字字号(占背景图宽度比例) */
     private Double peopleFont;
+    /** 人数文字字体:default/sans/sansMedium/serif/serifBold(思源系列,免费商用) */
+    private String peopleFontFamily;
+    /** 人数文字是否加粗 */
+    private Boolean peopleBold;
+    /** 是否在餐券上显示人数 */
+    private Boolean peopleVisible;
     /** 人数文字颜色 */
     private String peopleColor;
     /** 人数文字底色(支持 transparent) */
@@ -47,4 +63,10 @@ public class MealVoucherConfigDTO {
     private Double codeY;
     /** 券码文字字号(占背景图宽度比例) */
     private Double codeFont;
+    /** 券码文字字体:default/sans/sansMedium/serif/serifBold(思源系列,免费商用) */
+    private String codeFontFamily;
+    /** 券码文字是否加粗 */
+    private Boolean codeBold;
+    /** 是否在餐券上显示券码 */
+    private Boolean codeVisible;
 }

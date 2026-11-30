@@ -23,6 +23,11 @@ export const storeApi = {
     api.put<Store>(`/store/${id}/branding`, data).then((r) => r.data),
   /** 获取当前登录用户所属食堂 */
   getCurrent: () => api.get<Store | null>('/store/current').then((r) => r.data),
+  /** 门店自助更新本店资料与品牌(食堂编码/状态/安全码不可改) */
+  updateCurrent: (data: Partial<Store>) => api.put<Store>('/store/current', data).then((r) => r.data),
+  /** 门店自助重置本店安全码,返回 { id, name, securityCode } */
+  resetCurrentSecurityCode: () =>
+    api.post<{ id: number; name: string; securityCode: string }>('/store/current/reset-security-code').then((r) => r.data),
   /** 超管切换当前管理食堂(重签 token,必须指定具体食堂 ID) */
   switchTo: (id: number) =>
     api.post<SwitchStoreResult>(`/store/${id}/switch`).then((r) => r.data),

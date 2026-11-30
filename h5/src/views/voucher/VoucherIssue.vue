@@ -112,6 +112,11 @@ async function submit(): Promise<void> {
       qrY: r.qrY,
       qrSize: r.qrSize,
       qrStyle: r.qrStyle,
+      qrEyeStyle: r.qrEyeStyle,
+      qrLevel: r.qrLevel,
+      qrGradient: r.qrGradient,
+      qrGradientColor: r.qrGradientColor,
+      qrMargin: r.qrMargin,
       qrDarkColor: r.qrDarkColor,
       qrLightColor: r.qrLightColor,
       qrLogoUrl: r.qrLogoUrl,
@@ -122,11 +127,17 @@ async function submit(): Promise<void> {
       peopleX: r.peopleX,
       peopleY: r.peopleY,
       peopleFont: r.peopleFont,
+      peopleFontFamily: r.peopleFontFamily,
+      peopleBold: r.peopleBold,
+      peopleVisible: r.peopleVisible,
       peopleColor: r.peopleColor,
       peopleBgColor: r.peopleBgColor,
       codeX: r.codeX,
       codeY: r.codeY,
       codeFont: r.codeFont,
+      codeFontFamily: r.codeFontFamily,
+      codeBold: r.codeBold,
+      codeVisible: r.codeVisible,
     })
     showResult.value = true
     showSuccessToast('餐券已生成')
@@ -166,18 +177,32 @@ async function shareImage(): Promise<void> {
 /* ==================== 派发记录(内嵌) ==================== */
 const activeTab = ref('all')
 const tabStatus = ref<number | undefined>(undefined)
+/** 派发记录默认只看当天 */
+const todayOnly = ref(true)
 const list = ref<VoucherRecord[]>([])
 const page = ref(1)
 const listLoading = ref(false)
 const finished = ref(false)
 let requesting = false
 
+function localDateStr(): string {
+  const d = new Date()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
 async function onLoad(): Promise<void> {
   if (requesting) return
   requesting = true
   listLoading.value = true
   try {
-    const res = await getMyIssued({ status: tabStatus.value, page: page.value, size: 10 })
+    const res = await getMyIssued({
+      status: tabStatus.value,
+      date: todayOnly.value ? localDateStr() : undefined,
+      page: page.value,
+      size: 10,
+    })
     if (page.value === 1) list.value = res.records ?? []
     else list.value = [...list.value, ...(res.records ?? [])]
     page.value += 1
@@ -208,6 +233,12 @@ function onTabChange(name: string | number): void {
   nextTick(() => onLoad())
 }
 
+function setToday(v: boolean): void {
+  if (todayOnly.value === v) return
+  todayOnly.value = v
+  onTabChange(activeTab.value)
+}
+
 function statusOf(r: VoucherRecord): { text: string; cls: string } {
   if (r.status === 1) return { text: '已核销', cls: 'is-info' }
   if (r.status === 2) return { text: '已作废', cls: 'is-muted' }
@@ -231,6 +262,11 @@ async function regen(r: VoucherRecord): Promise<void> {
       qrY: info.qrY,
       qrSize: info.qrSize,
       qrStyle: info.qrStyle,
+      qrEyeStyle: info.qrEyeStyle,
+      qrLevel: info.qrLevel,
+      qrGradient: info.qrGradient,
+      qrGradientColor: info.qrGradientColor,
+      qrMargin: info.qrMargin,
       qrDarkColor: info.qrDarkColor,
       qrLightColor: info.qrLightColor,
       qrLogoUrl: info.qrLogoUrl,
@@ -241,11 +277,17 @@ async function regen(r: VoucherRecord): Promise<void> {
       peopleX: info.peopleX,
       peopleY: info.peopleY,
       peopleFont: info.peopleFont,
+      peopleFontFamily: info.peopleFontFamily,
+      peopleBold: info.peopleBold,
+      peopleVisible: info.peopleVisible,
       peopleColor: info.peopleColor,
       peopleBgColor: info.peopleBgColor,
       codeX: info.codeX,
       codeY: info.codeY,
       codeFont: info.codeFont,
+      codeFontFamily: info.codeFontFamily,
+      codeBold: info.codeBold,
+      codeVisible: info.codeVisible,
     })
     showRegen.value = true
   } catch (err) {
@@ -318,7 +360,25 @@ async function onVoid(r: VoucherRecord): Promise<void> {
       <div class="records">
         <div class="records__head">
           <span class="records__title">派发记录</span>
-          <span class="records__count">{{ list.length }} 条</span>
+          <div class="records__head-right">
+            <button
+              type="button"
+              class="records__filter"
+              :class="{ 'is-active': todayOnly }"
+              @click="setToday(true)"
+            >
+              今天
+            </button>
+            <button
+              type="button"
+              class="records__filter"
+              :class="{ 'is-active': !todayOnly }"
+              @click="setToday(false)"
+            >
+              全部
+            </button>
+            <span class="records__count">{{ list.length }} 条</span>
+          </div>
         </div>
         <div class="seg">
           <button
@@ -344,6 +404,7 @@ async function onVoid(r: VoucherRecord): Promise<void> {
                   派发 {{ fmt(item.createdAt) }}
                   <template v-if="item.redeemedByName"> · 核销人 {{ item.redeemedByName }}</template>
                 </div>
+                <div v-if="item.remark" class="rec__remark">备注：{{ item.remark }}</div>
               </div>
               <span class="rec__status" :class="statusOf(item).cls">{{ statusOf(item).text }}</span>
             </div>
@@ -622,6 +683,36 @@ async function onVoid(r: VoucherRecord): Promise<void> {
 .records__count {
   font-size: 12px;
   color: #a9afb8;
+}
+
+.records__head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.records__filter {
+  padding: 2px 10px;
+  border: 1px solid #e5e6eb;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+  color: #6b7280;
+  line-height: 18px;
+}
+
+.records__filter.is-active {
+  border-color: var(--van-primary-color, #0065fd);
+  background: rgba(0, 101, 253, 0.08);
+  color: var(--van-primary-color, #0065fd);
+  font-weight: 600;
+}
+
+.rec__remark {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #6b7280;
+  word-break: break-all;
 }
 
 .seg {

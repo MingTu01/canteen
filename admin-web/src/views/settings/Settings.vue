@@ -5,207 +5,76 @@ import Layout from '@/components/Layout.vue'
 import PageContainer from '@/components/PageContainer.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
-import { storeApi, systemApi, adminApi } from '@/api'
-import type { Store, SystemConfig, SystemHealth, SystemVersion } from '@/api'
+import { systemApi, adminApi, siteApi } from '@/api'
+import type { SystemHealth, SystemVersion, SiteConfig } from '@/api'
+import { site } from '@/site'
 import {
   ElTabs,
   ElTabPane,
   ElForm,
   ElFormItem,
   ElInput,
-  ElInputNumber,
   ElButton,
   ElSwitch,
-  ElSelect,
-  ElOption,
   ElDescriptions,
   ElDescriptionsItem,
   ElTag,
   ElMessage,
 } from 'element-plus'
 import {
-  Store as StoreIcon,
   ShieldCheck,
   Settings as SettingsIcon,
   Save,
   KeyRound,
-  Wallet,
-  Bell,
   Info,
+  Globe,
 } from 'lucide-vue-next'
 
 const authStore = useAuthStore()
 const adminId = computed(() => authStore.admin?.id)
 const isSuperAdmin = computed(() => authStore.isSuperAdmin)
-const ownStoreId = computed(() => authStore.storeId)
 
-const activeTab = ref('store')
+const activeTab = ref('security')
 
-/* ============ 门店信息 ============ */
-const stores = ref<Store[]>([])
-const editingStoreId = ref<number | undefined>(ownStoreId.value || undefined)
-const storeForm = reactive<Store>({
-  name: '',
-  address: '',
-  phone: '',
+/* ============ 品牌与备案(全局,仅超管) ============ */
+const siteForm = reactive<SiteConfig>({
+  name: '企业智慧食堂',
+  icpEnabled: false,
+  icpNumber: '粤ICP备00000000号-1',
 })
-const storeLoading = ref(false)
-const storeSaving = ref(false)
+const siteLoading = ref(false)
+const siteSaving = ref(false)
 
-const fetchStores = async () => {
+const fetchSiteConfig = async () => {
   if (!isSuperAdmin.value) return
+  siteLoading.value = true
   try {
-    stores.value = await storeApi.list()
-    if (!editingStoreId.value && stores.value.length) {
-      editingStoreId.value = stores.value[0].id
-    }
+    const cfg = await siteApi.get()
+    if (cfg) Object.assign(siteForm, cfg)
   } catch {
-    /* 拦截器提示 */
-  }
-}
-
-const fetchStoreInfo = async () => {
-  const id = editingStoreId.value
-  if (!id) return
-  storeLoading.value = true
-  try {
-    const s = await storeApi.get(id)
-    storeForm.name = s.name || ''
-    storeForm.address = s.address || ''
-    storeForm.phone = s.phone || ''
-  } catch {
-    /* 拦截器提示 */
+    /* 拦截器已提示 */
   } finally {
-    storeLoading.value = false
+    siteLoading.value = false
   }
 }
 
-const saveStore = async () => {
-  const id = editingStoreId.value
-  if (!id) {
-    ElMessage.warning('请选择门店')
+const saveSiteConfig = async () => {
+  if (!siteForm.name.trim()) {
+    ElMessage.warning('请填写站点名称')
     return
   }
-  if (!storeForm.name?.trim()) {
-    ElMessage.warning('请输入门店名称')
-    return
-  }
-  storeSaving.value = true
+  siteSaving.value = true
   try {
-    await storeApi.update(id, {
-      id,
-      name: storeForm.name.trim(),
-      address: storeForm.address?.trim() || '',
-      phone: storeForm.phone?.trim() || '',
-    })
-    ElMessage.success('门店信息已保存')
+    await siteApi.update({ ...siteForm })
+    // 同步本地展示,立即生效(登录页标题、顶栏)
+    site.name = siteForm.name.trim()
+    site.icpEnabled = siteForm.icpEnabled
+    site.icpNumber = siteForm.icpNumber
+    ElMessage.success('保存成功')
   } catch {
-    /* 拦截器提示 */
+    /* 拦截器已提示 */
   } finally {
-    storeSaving.value = false
-  }
-}
-
-const onStoreChange = () => fetchStoreInfo()
-
-/* ============ 配置通用逻辑 ============ */
-const configMap = ref<Record<string, SystemConfig>>({})
-const configLoading = ref(false)
-
-const fetchConfigs = async () => {
-  configLoading.value = true
-  try {
-    const list = await systemApi.config()
-    const map: Record<string, SystemConfig> = {}
-    list.forEach((c) => {
-      map[c.config_key] = c
-    })
-    configMap.value = map
-  } catch {
-    /* 拦截器提示 */
-  } finally {
-    configLoading.value = false
-  }
-}
-
-const getStr = (key: string, def = ''): string => {
-  const v = configMap.value[key]?.config_value
-  return v === undefined || v === null ? def : String(v)
-}
-const getNum = (key: string, def = 0): number => {
-  const v = Number(getStr(key, String(def)))
-  return Number.isFinite(v) ? v : def
-}
-const getBool = (key: string, def = false): boolean => {
-  const v = getStr(key, def ? 'true' : 'false').toLowerCase()
-  return v === 'true' || v === '1'
-}
-
-/* ============ 支付与余额 ============ */
-const payForm = reactive({
-  balance_min_warning: 50,
-  allow_negative_balance: false,
-  recharge_min_amount: 1,
-  recharge_max_amount: 5000,
-})
-const paySaving = ref(false)
-
-const syncPayForm = () => {
-  payForm.balance_min_warning = getNum('balance_min_warning', 50)
-  payForm.allow_negative_balance = getBool('allow_negative_balance', false)
-  payForm.recharge_min_amount = getNum('recharge_min_amount', 1)
-  payForm.recharge_max_amount = getNum('recharge_max_amount', 5000)
-}
-const savePayConfig = async () => {
-  if (!isSuperAdmin.value) {
-    ElMessage.warning('仅超级管理员可修改系统配置')
-    return
-  }
-  paySaving.value = true
-  try {
-    await systemApi.batchUpdateConfig([
-      { key: 'balance_min_warning', value: String(payForm.balance_min_warning) },
-      { key: 'allow_negative_balance', value: String(payForm.allow_negative_balance) },
-      { key: 'recharge_min_amount', value: String(payForm.recharge_min_amount) },
-      { key: 'recharge_max_amount', value: String(payForm.recharge_max_amount) },
-    ])
-    ElMessage.success('支付与余额配置已保存')
-    await fetchConfigs()
-  } catch {
-    /* 拦截器提示 */
-  } finally {
-    paySaving.value = false
-  }
-}
-
-/* ============ 通知配置 ============ */
-const notifyForm = reactive({
-  notification_default_duration_days: 30,
-  notification_auto_expire: true,
-})
-const notifySaving = ref(false)
-
-const syncNotifyForm = () => {
-  notifyForm.notification_default_duration_days = getNum('notification_default_duration_days', 30)
-  notifyForm.notification_auto_expire = getBool('notification_auto_expire', true)
-}
-const saveNotifyConfig = async () => {
-  if (!isSuperAdmin.value) {
-    ElMessage.warning('仅超级管理员可修改系统配置')
-    return
-  }
-  notifySaving.value = true
-  try {
-    await systemApi.batchUpdateConfig([
-      { key: 'notification_default_duration_days', value: String(notifyForm.notification_default_duration_days) },
-      { key: 'notification_auto_expire', value: String(notifyForm.notification_auto_expire) },
-    ])
-    ElMessage.success('通知配置已保存')
-    await fetchConfigs()
-  } catch {
-    /* 拦截器提示 */
-  } finally {
-    notifySaving.value = false
+    siteSaving.value = false
   }
 }
 
@@ -320,111 +189,15 @@ const usageTagType = (percent?: number): 'success' | 'warning' | 'danger' => {
 }
 
 onMounted(async () => {
-  await fetchStores()
-  if (editingStoreId.value) await fetchStoreInfo()
-  await fetchConfigs()
-  syncPayForm()
-  syncNotifyForm()
+  await fetchSiteConfig()
   await fetchSysInfo()
 })
 </script>
 
 <template>
   <Layout>
-    <PageContainer title="系统设置" description="管理门店信息、订餐规则、支付、通知、备份与账户安全。">
+    <PageContainer title="系统设置" description="管理系统品牌与备案、账户安全与系统信息。">
       <ElTabs v-model="activeTab" class="rounded-xl border border-border bg-card p-5 shadow-sm">
-        <!-- 门店信息 -->
-        <ElTabPane name="store">
-          <template #label>
-            <span class="flex items-center gap-1.5">
-              <StoreIcon class="h-4 w-4" /> 门店信息
-            </span>
-          </template>
-
-          <div v-loading="storeLoading" class="max-w-2xl">
-            <ElFormItem v-if="isSuperAdmin" label="选择门店" label-width="100px" class="mb-4">
-              <ElSelect v-model="editingStoreId" placeholder="选择门店" style="width: 260px" @change="onStoreChange">
-                <ElOption v-for="s in stores" :key="s.id" :label="s.name" :value="s.id as number" />
-              </ElSelect>
-            </ElFormItem>
-
-            <ElForm :model="storeForm" label-width="100px" label-position="right">
-              <ElFormItem label="门店名称" required>
-                <ElInput v-model="storeForm.name" placeholder="请输入门店名称" maxlength="50" />
-              </ElFormItem>
-              <ElFormItem label="门店地址">
-                <ElInput v-model="storeForm.address" placeholder="请输入门店地址" maxlength="120" />
-              </ElFormItem>
-              <ElFormItem label="联系电话">
-                <ElInput v-model="storeForm.phone" placeholder="请输入联系电话" maxlength="20" />
-              </ElFormItem>
-              <ElFormItem>
-                <ElButton type="primary" :icon="Save" :loading="storeSaving" @click="saveStore">保存信息</ElButton>
-              </ElFormItem>
-            </ElForm>
-          </div>
-        </ElTabPane>
-
-        <!-- 支付与余额 -->
-        <ElTabPane name="pay">
-          <template #label>
-            <span class="flex items-center gap-1.5">
-              <Wallet class="h-4 w-4" /> 支付与余额
-            </span>
-          </template>
-
-          <div v-loading="configLoading" class="max-w-2xl">
-            <ElForm :model="payForm" label-width="140px" label-position="right">
-              <ElFormItem label="余额预警值">
-                <ElInputNumber v-model="payForm.balance_min_warning" :min="0" :precision="2" :step="10" class="w-48" />
-                <span class="ml-3 text-xs text-text-muted">余额低于此值时提醒员工充值</span>
-              </ElFormItem>
-              <ElFormItem label="允许负余额消费">
-                <ElSwitch v-model="payForm.allow_negative_balance" />
-                <span class="ml-3 text-xs text-text-muted">关闭后余额不足无法下单</span>
-              </ElFormItem>
-              <ElFormItem label="最小充值金额">
-                <ElInputNumber v-model="payForm.recharge_min_amount" :min="0" :precision="2" :step="10" class="w-48" />
-              </ElFormItem>
-              <ElFormItem label="最大充值金额">
-                <ElInputNumber v-model="payForm.recharge_max_amount" :min="0" :precision="2" :step="100" class="w-48" />
-              </ElFormItem>
-              <ElFormItem>
-                <ElButton type="primary" :icon="Save" :loading="paySaving" @click="savePayConfig">
-                  保存支付配置
-                </ElButton>
-              </ElFormItem>
-            </ElForm>
-          </div>
-        </ElTabPane>
-
-        <!-- 通知配置 -->
-        <ElTabPane name="notify">
-          <template #label>
-            <span class="flex items-center gap-1.5">
-              <Bell class="h-4 w-4" /> 通知配置
-            </span>
-          </template>
-
-          <div v-loading="configLoading" class="max-w-2xl">
-            <ElForm :model="notifyForm" label-width="160px" label-position="right">
-              <ElFormItem label="默认通知有效天数">
-                <ElInputNumber v-model="notifyForm.notification_default_duration_days" :min="1" :max="365" class="w-48" />
-                <span class="ml-3 text-xs text-text-muted">新建通知默认上架一个月</span>
-              </ElFormItem>
-              <ElFormItem label="到期自动下架">
-                <ElSwitch v-model="notifyForm.notification_auto_expire" />
-                <span class="ml-3 text-xs text-text-muted">系统每分钟检查并下架过期通知</span>
-              </ElFormItem>
-              <ElFormItem>
-                <ElButton type="primary" :icon="Save" :loading="notifySaving" @click="saveNotifyConfig">
-                  保存通知配置
-                </ElButton>
-              </ElFormItem>
-            </ElForm>
-          </div>
-        </ElTabPane>
-
         <!-- 账户安全 -->
         <ElTabPane name="security">
           <template #label>
@@ -467,7 +240,48 @@ onMounted(async () => {
           </div>
         </ElTabPane>
 
-        <!-- 系统信息 -->
+        <!-- 品牌与备案 -->
+        <ElTabPane name="brand">
+          <template #label>
+            <span class="flex items-center gap-1.5">
+              <Globe class="h-4 w-4" /> 品牌与备案
+            </span>
+          </template>
+
+          <div v-loading="siteLoading" class="max-w-2xl">
+            <ElForm label-width="100px" label-position="right">
+              <ElFormItem label="站点名称">
+                <ElInput
+                  v-model="siteForm.name"
+                  placeholder="如：XX公司食堂"
+                  maxlength="30"
+                  show-word-limit
+                  style="max-width: 320px"
+                />
+              </ElFormItem>
+              <ElFormItem label="备案号">
+                <div class="flex items-center gap-3">
+                  <ElSwitch v-model="siteForm.icpEnabled" />
+                  <ElInput
+                    v-model="siteForm.icpNumber"
+                    placeholder="如：粤ICP备00000000号-1"
+                    maxlength="60"
+                    style="max-width: 320px"
+                  />
+                </div>
+                <div class="mt-1 text-xs text-text-muted">
+                  开启后显示在后台登录页与 H5 登录页底部，点击跳转工信部备案官网；门店账号登录后台时，标题自动使用该门店名称。
+                </div>
+              </ElFormItem>
+              <ElFormItem>
+                <ElButton type="primary" :icon="Save" :loading="siteSaving" @click="saveSiteConfig">
+                  保存设置
+                </ElButton>
+              </ElFormItem>
+            </ElForm>
+          </div>
+        </ElTabPane>
+
         <ElTabPane name="sysinfo">
           <template #label>
             <span class="flex items-center gap-1.5">

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { Utensils, User, Lock, Eye, EyeOff } from 'lucide-vue-next'
+import { site, loadSiteConfig, applyDocTitle } from '@/site'
 
 const router = useRouter()
 const route = useRoute()
@@ -25,6 +26,10 @@ const rules: FormRules = {
     { min: 8, message: '密码至少 8 位', trigger: 'blur' },
   ],
 }
+
+onMounted(() => {
+  void loadSiteConfig().then(() => applyDocTitle('登录'))
+})
 
 const handleLogin = async () => {
   // 防止 loading 期间重复提交(按回车键可能触发多次)
@@ -65,7 +70,7 @@ const handleLogin = async () => {
         <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur">
           <Utensils class="h-6 w-6" />
         </div>
-        <span class="text-xl font-bold tracking-tight">企业智慧食堂</span>
+        <span class="text-xl font-bold tracking-tight">{{ site.name }}</span>
       </div>
 
       <!-- 中部 Slogan -->
@@ -93,11 +98,11 @@ const handleLogin = async () => {
       </div>
 
       <!-- 底部 -->
-      <div class="relative text-sm text-white/60">© 2026 企业智慧食堂 管理端</div>
+      <div class="relative text-sm text-white/60">© 2026 {{ site.name }} 管理端</div>
     </div>
 
     <!-- 右侧登录卡片 -->
-    <div class="flex w-full items-center justify-center p-4 lg:w-1/2 sm:p-8">
+    <div class="flex w-full flex-col items-center justify-center p-4 lg:w-1/2 sm:p-8">
       <div
         class="w-full max-w-md rounded-2xl border border-border bg-card/80 p-8 shadow-2xl backdrop-blur-xl sm:p-10"
       >
@@ -106,7 +111,7 @@ const handleLogin = async () => {
           <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary">
             <Utensils class="h-6 w-6 text-white" />
           </div>
-          <span class="text-lg font-bold text-text">企业智慧食堂</span>
+          <span class="text-lg font-bold text-text">{{ site.name }}</span>
         </div>
 
         <h2 class="text-2xl font-bold text-text">欢迎回来</h2>
@@ -169,9 +174,20 @@ const handleLogin = async () => {
         </ElForm>
 
         <p class="mt-6 text-center text-xs text-text-muted">
-          企业智慧食堂管理系统 · 安全登录
+          {{ site.name }}管理系统 · 安全登录
         </p>
       </div>
+
+      <!-- 备案号(可在系统设置中开关) -->
+      <a
+        v-if="site.icpEnabled && site.icpNumber"
+        href="https://beian.miit.gov.cn/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="mt-5 text-xs text-text-muted transition-colors hover:text-primary"
+      >
+        {{ site.icpNumber }}
+      </a>
     </div>
   </div>
 </template>

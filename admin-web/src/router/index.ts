@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { applyDocTitle } from '@/site'
 import nprogress from 'nprogress'
 
 nprogress.configure({ showSpinner: false, speed: 300 })
@@ -113,6 +114,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: '食堂管理', icon: 'Store', roles: [1] },
   },
   {
+    path: '/store-profile',
+    name: 'StoreProfile',
+    component: () => import('@/views/store/StoreProfile.vue'),
+    meta: { requiresAuth: true, title: '门店信息', icon: 'Store', roles: [2] },
+  },
+  {
     path: '/admin',
     name: 'AdminManagement',
     component: () => import('@/views/admin/AdminManagement.vue'),
@@ -217,8 +224,7 @@ router.beforeEach((to, _from, next) => {
 
 router.afterEach((to) => {
   nprogress.done()
-  const baseTitle = '企业智慧食堂'
-  document.title = to.meta.title ? `${to.meta.title} - ${baseTitle}` : baseTitle
+  applyDocTitle(to.meta.title as string | undefined)
 })
 
 export default router

@@ -10,6 +10,7 @@ import com.example.canteen.security.SecurityContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 一次性支付码服务(支付码方案)。
@@ -38,8 +40,8 @@ import java.util.Map;
  *   pay:code:{code}  →  value: JSON字符串 {"employeeId":1,"storeId":2}  TTL: 5 分钟
  *
  * 降级策略:
- *   dev 环境无 Redis 时,generatePayCode 抛出明确错误提示需启用 Redis。
- *   支付码方案依赖 Redis 的原子 GETDEL,无法降级为无状态验证。
+ *   dev 环境无 Redis 时,通过 canteen.paycode.memory-store=true 使用进程内存储,
+ *   保证「我的取餐码」可用(仅单实例本地测试,生产必须使用 Redis)。
  */
 @Service
 public class PayCodeService {
@@ -59,6 +61,14 @@ public class PayCodeService {
     private static final int CODE_LENGTH = 32;
 
     private final SecureRandom secureRandom = new SecureRandom();
+
+    /** dev 无 Redis 时的进程内支付码存储(code → 员工与过期时间) */
+    @Value("${canteen.paycode.memory-store:false}")
+    private boolean memoryStoreEnabled;
+
+    private final ConcurrentHashMap<String, MemoryEntry> memoryCodes = new ConcurrentHashMap<>();
+
+    private record MemoryEntry(Long employeeId, Long storeId, long expireAt) {}
 
     /**
      * 原子 GETDEL Lua 脚本:取出即删除,保证一次性消费,防并发重放。
@@ -113,11 +123,6 @@ public class PayCodeService {
             return null;
         }
 
-        StringRedisTemplate tpl = redis();
-        if (tpl == null) {
-            throw new BusinessException("支付码服务需要 Redis 支持,请检查 Redis 是否已启用");
-        }
-
         // 生成 32 位随机 hex 码(128 bit)
         byte[] bytes = new byte[16]; // 16 字节 = 128 bit = 32 位 hex
         secureRandom.nextBytes(bytes);
@@ -127,16 +132,28 @@ public class PayCodeService {
         }
         String payCode = code.toString();
 
-        // 存入 Redis:TTL=5 分钟,value 为 JSON 字符串(含 employeeId 和 storeId)
-        String redisKey = PAY_CODE_PREFIX + payCode;
-        Map<String, Object> value = new HashMap<>();
-        value.put("employeeId", employee.getId());
-        value.put("storeId", employee.getStoreId());
-        try {
-            String jsonValue = objectMapper.writeValueAsString(value);
-            tpl.opsForValue().set(redisKey, jsonValue, PAY_CODE_TTL);
-        } catch (Exception e) {
-            throw new BusinessException("支付码生成失败,请重试");
+        if (memoryStoreEnabled) {
+            // dev 无 Redis:进程内存储,过期清理在写入时顺带完成
+            long now = System.currentTimeMillis();
+            memoryCodes.entrySet().removeIf(e -> e.getValue().expireAt() < now);
+            memoryCodes.put(payCode, new MemoryEntry(employee.getId(), employee.getStoreId(),
+                    now + PAY_CODE_TTL.toMillis()));
+        } else {
+            StringRedisTemplate tpl = redis();
+            if (tpl == null) {
+                throw new BusinessException("支付码服务需要 Redis 支持,请检查 Redis 是否已启用");
+            }
+            // 存入 Redis:TTL=5 分钟,value 为 JSON 字符串(含 employeeId 和 storeId)
+            String redisKey = PAY_CODE_PREFIX + payCode;
+            Map<String, Object> value = new HashMap<>();
+            value.put("employeeId", employee.getId());
+            value.put("storeId", employee.getStoreId());
+            try {
+                String jsonValue = objectMapper.writeValueAsString(value);
+                tpl.opsForValue().set(redisKey, jsonValue, PAY_CODE_TTL);
+            } catch (Exception e) {
+                throw new BusinessException("支付码生成失败,请重试");
+            }
         }
 
         // 返回给前端:仅含 code 和 expire(不含个人信息)
@@ -180,29 +197,41 @@ public class PayCodeService {
             throw new BusinessException("支付码格式无效");
         }
 
-        StringRedisTemplate tpl = redis();
-        if (tpl == null) {
-            throw new BusinessException("支付码服务不可用");
-        }
+        Long employeeId;
+        Long qrStoreId;
+        if (memoryStoreEnabled) {
+            // dev 无 Redis:remove 本身即原子一次性消费
+            MemoryEntry entry = memoryCodes.remove(payCode);
+            if (entry == null || entry.expireAt() < System.currentTimeMillis()) {
+                throw new BusinessException("支付码无效或已使用");
+            }
+            employeeId = entry.employeeId();
+            qrStoreId = entry.storeId();
+        } else {
+            StringRedisTemplate tpl = redis();
+            if (tpl == null) {
+                throw new BusinessException("支付码服务不可用");
+            }
 
-        // 4. Redis 原子 GETDEL(Lua 脚本):取出即删除,保证一次性消费,防并发重放
-        //    StringRedisTemplate 的 Lua 返回值是纯字符串(不经过反序列化器),手动解析 JSON
-        String redisKey = PAY_CODE_PREFIX + payCode;
-        String raw = tpl.execute(GETDEL_SCRIPT, Collections.singletonList(redisKey));
-        if (raw == null || raw.isEmpty()) {
-            // 码不存在或已被消费(可能已使用过或已过期)
-            throw new BusinessException("支付码无效或已使用");
-        }
+            // 4. Redis 原子 GETDEL(Lua 脚本):取出即删除,保证一次性消费,防并发重放
+            //    StringRedisTemplate 的 Lua 返回值是纯字符串(不经过反序列化器),手动解析 JSON
+            String redisKey = PAY_CODE_PREFIX + payCode;
+            String raw = tpl.execute(GETDEL_SCRIPT, Collections.singletonList(redisKey));
+            if (raw == null || raw.isEmpty()) {
+                // 码不存在或已被消费(可能已使用过或已过期)
+                throw new BusinessException("支付码无效或已使用");
+            }
 
-        Map<String, Object> value;
-        try {
-            value = objectMapper.readValue(raw, MAP_TYPE);
-        } catch (Exception e) {
-            throw new BusinessException("支付码数据异常");
-        }
+            Map<String, Object> value;
+            try {
+                value = objectMapper.readValue(raw, MAP_TYPE);
+            } catch (Exception e) {
+                throw new BusinessException("支付码数据异常");
+            }
 
-        Long employeeId = toLong(value.get("employeeId"));
-        Long qrStoreId = toLong(value.get("storeId"));
+            employeeId = toLong(value.get("employeeId"));
+            qrStoreId = toLong(value.get("storeId"));
+        }
         if (employeeId == null || qrStoreId == null) {
             throw new BusinessException("支付码数据不完整");
         }

@@ -11,6 +11,11 @@ export interface VoucherConfig {
   qrY: number
   qrSize: number
   qrStyle: string
+  qrEyeStyle: string
+  qrLevel: string
+  qrGradient: string
+  qrGradientColor: string
+  qrMargin: number
   qrDarkColor: string
   qrLightColor: string
   qrLogoUrl: string
@@ -19,11 +24,17 @@ export interface VoucherConfig {
   peopleX: number
   peopleY: number
   peopleFont: number
+  peopleFontFamily: string
+  peopleBold: boolean
+  peopleVisible: boolean
   peopleColor: string
   peopleBgColor: string
   codeX: number
   codeY: number
   codeFont: number
+  codeFontFamily: string
+  codeBold: boolean
+  codeVisible: boolean
 }
 
 /** 派发/核销人员权限 */

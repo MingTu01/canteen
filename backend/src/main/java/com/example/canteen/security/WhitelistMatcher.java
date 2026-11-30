@@ -27,6 +27,8 @@ public class WhitelistMatcher {
             "/api/system/version",
             "/api/system/time",
             "/api/system/order-config",
+            // 站点名称与备案号(登录页/H5 未登录态展示)
+            "/api/system/site",
             "/api/auth/logout",
             // SSE subscribe 改用一次性 ticket 认证(由 SseController 内部校验 ticket),
             // 不再需要 Bearer token,避免 token 出现在 URL query 中

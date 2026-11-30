@@ -125,8 +125,9 @@ public class VersionController {
             result.put("redis", "DOWN");
         }
 
-        // 综合状态:DB 和 Redis 都 UP 时才为 UP,否则为 DOWN
-        boolean allUp = dbUp && redisUp;
+        // 综合状态:Redis 只是可选缓存依赖(各服务均已做无 Redis 降级),
+        // 未连接不应判定服务不可用,否则开发/无 Redis 环境会返回 503。
+        boolean allUp = dbUp;
         result.put("status", allUp ? "UP" : "DOWN");
 
         // JVM 内存
@@ -178,8 +179,8 @@ public class VersionController {
             // 忽略磁盘信息获取失败
         }
 
-        // DB 或 Redis 任一 DOWN 时返回 503,以便 Docker healthcheck / 负载均衡器正确摘除节点
-        HttpStatus httpStatus = allUp ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
+        // 仅数据库 DOWN 时返回 503(Redis 为可选缓存,不影响节点可用性)
+        HttpStatus httpStatus = dbUp ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE;
         return ResponseEntity.status(httpStatus).body(ApiResponse.success(result));
     }
 

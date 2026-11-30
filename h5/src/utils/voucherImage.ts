@@ -15,6 +15,11 @@ export interface ComposeOptions {
   qrY: number
   qrSize: number
   qrStyle?: string
+  qrEyeStyle?: string
+  qrLevel?: string
+  qrGradient?: string
+  qrGradientColor?: string
+  qrMargin?: number
   qrDarkColor?: string
   qrLightColor?: string
   qrLogoUrl?: string
@@ -25,11 +30,49 @@ export interface ComposeOptions {
   peopleX?: number
   peopleY?: number
   peopleFont?: number
+  peopleFontFamily?: string
+  peopleBold?: boolean
+  peopleVisible?: boolean
   peopleColor?: string
   peopleBgColor?: string
   codeX?: number
   codeY?: number
   codeFont?: number
+  codeFontFamily?: string
+  codeBold?: boolean
+  codeVisible?: boolean
+}
+
+/**
+ * 可选字体(全部为 SIL OFL 1.1 协议,免费商用零版权风险)。
+ * 字体文件已按"数字+字母+人用餐券码"做子集化,单个 woff2 仅 6~9KB。
+ */
+const FONT_STACKS: Record<string, string> = {
+  default: '-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif',
+  sans: '"Voucher Sans", "PingFang SC", sans-serif',
+  sansMedium: '"Voucher Sans Medium", "PingFang SC", sans-serif',
+  serif: '"Voucher Serif", "Songti SC", serif',
+  serifBold: '"Voucher Serif Bold", "Songti SC", serif',
+}
+
+const fontReady = new Set<string>()
+
+/** 画布绘制前先确保字体就绪,否则首张券会退回系统字体 */
+async function ensureFont(family?: string): Promise<void> {
+  const key = family || 'default'
+  if (key === 'default' || fontReady.has(key)) return
+  const stack = FONT_STACKS[key]
+  if (!stack || typeof document === 'undefined' || !document.fonts) return
+  const face = stack.split(',')[0].trim()
+  try {
+    await Promise.all([
+      document.fonts.load(`400 48px ${face}`),
+      document.fonts.load(`700 48px ${face}`),
+    ])
+    fontReady.add(key)
+  } catch {
+    /* 加载失败时退化为系统字体,不阻塞出券 */
+  }
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>()
@@ -66,6 +109,7 @@ export async function composeVoucherImage(opts: ComposeOptions): Promise<string>
     throw new Error('未配置餐券背景图')
   }
   const img = await getTemplateImage(opts.templateUrl)
+  await Promise.all([ensureFont(opts.peopleFontFamily), ensureFont(opts.codeFontFamily)])
   const W = img.naturalWidth || 750
   const H = img.naturalHeight || 1200
   const canvas = document.createElement('canvas')
@@ -81,30 +125,36 @@ export async function composeVoucherImage(opts: ComposeOptions): Promise<string>
   const qrTop = Math.round(opts.qrY * H)
   ctx.drawImage(qrCanvas, qrLeft, qrTop, qrPx, qrPx)
 
-  // 人数与券码各自独立定位、字号与颜色
+  // 人数与券码各自独立定位、字号与颜色,可按门店配置隐藏
   if (opts.voucherNo) {
-    drawTextBlock(ctx, {
-      x: (opts.peopleX ?? 0.34) * W,
-      y: (opts.peopleY ?? 0.75) * H,
-      fontSize: Math.max(10, Math.round((opts.peopleFont ?? 0.055) * W)),
-      text: `${opts.peopleCount || 1} 人用餐`,
-      color: opts.peopleColor || '#1F2329',
-      bg: opts.peopleBgColor || 'transparent',
-      weight: 700,
-      canvasW: W,
-      canvasH: H,
-    })
-    drawTextBlock(ctx, {
-      x: (opts.codeX ?? 0.34) * W,
-      y: (opts.codeY ?? 0.83) * H,
-      fontSize: Math.max(9, Math.round((opts.codeFont ?? 0.038) * W)),
-      text: `券码 ${opts.voucherNo}`,
-      color: opts.codeTextColor || '#1F2329',
-      bg: opts.codeBgColor || 'transparent',
-      weight: 500,
-      canvasW: W,
-      canvasH: H,
-    })
+    if (opts.peopleVisible !== false) {
+      drawTextBlock(ctx, {
+        x: (opts.peopleX ?? 0.34) * W,
+        y: (opts.peopleY ?? 0.75) * H,
+        fontSize: Math.max(10, Math.round((opts.peopleFont ?? 0.055) * W)),
+        text: `${opts.peopleCount || 1} 人用餐`,
+        color: opts.peopleColor || '#1F2329',
+        bg: opts.peopleBgColor || 'transparent',
+        family: FONT_STACKS[opts.peopleFontFamily || 'default'] || FONT_STACKS.default,
+        bold: opts.peopleBold !== false,
+        canvasW: W,
+        canvasH: H,
+      })
+    }
+    if (opts.codeVisible !== false) {
+      drawTextBlock(ctx, {
+        x: (opts.codeX ?? 0.34) * W,
+        y: (opts.codeY ?? 0.83) * H,
+        fontSize: Math.max(9, Math.round((opts.codeFont ?? 0.038) * W)),
+        text: `券码 ${opts.voucherNo}`,
+        color: opts.codeTextColor || '#1F2329',
+        bg: opts.codeBgColor || 'transparent',
+        family: FONT_STACKS[opts.codeFontFamily || 'default'] || FONT_STACKS.default,
+        bold: opts.codeBold === true,
+        canvasW: W,
+        canvasH: H,
+      })
+    }
   }
   return canvas.toDataURL('image/png')
 }
@@ -116,14 +166,15 @@ interface TextBlockOptions {
   text: string
   color: string
   bg: string
-  weight: number
+  family: string
+  bold: boolean
   canvasW: number
   canvasH: number
 }
 
 /** 绘制单个文字块(左上角定位,可选底色,超宽自动缩字号) */
 function drawTextBlock(ctx: CanvasRenderingContext2D, o: TextBlockOptions): void {
-  const font = (size: number) => `${o.weight} ${size}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`
+  const font = (size: number) => `${o.bold ? 700 : 400} ${size}px ${o.family}`
   let fs = o.fontSize
   ctx.font = font(fs)
   const maxW = o.canvasW - 8
@@ -194,22 +245,42 @@ async function renderQr(opts: ComposeOptions, size: number): Promise<HTMLCanvasE
   const dark = opts.qrDarkColor || '#1F2329'
   const light = opts.qrLightColor || '#FFFFFF'
   const style = opts.qrStyle || 'rounded'
+  const eye = opts.qrEyeStyle || 'auto'
   const logo = opts.qrLogoUrl || ''
   const logoData = logo ? await fetchAsDataUrl(logo) : undefined
+  // 有 LOGO 时强制 H 级,保证遮挡后仍可识别
+  const level = (logo ? 'H' : (opts.qrLevel || 'M')) as 'L' | 'M' | 'Q' | 'H'
+  // 码眼"跟随码点"时按码点样式推导,保持与旧配置视觉一致
+  const eyeSquare = eye === 'auto'
+    ? (style === 'square' ? 'square' : style === 'dots' ? 'dot' : 'extra-rounded')
+    : (eye === 'rounded' ? 'extra-rounded' : eye)
+  const eyeDot = eye === 'auto' ? (style === 'dots' ? 'dot' : 'square') : (eye === 'dot' ? 'dot' : 'square')
+  const marginPx = Math.round(size * Math.max(0, Math.min(0.1, opts.qrMargin ?? 0)))
+  const gradientMode = opts.qrGradient || 'none'
+  const dotsOptions = gradientMode === 'none'
+    ? { color: dark, type: style as never }
+    : {
+        type: style as never,
+        gradient: {
+          type: gradientMode as 'linear' | 'radial',
+          rotation: Math.PI / 4,
+          colorStops: [
+            { offset: 0, color: dark },
+            { offset: 1, color: opts.qrGradientColor || dark },
+          ],
+        },
+      }
   try {
     const qr = new QRCodeStyling({
       width: size,
       height: size,
       type: 'canvas',
       data: opts.payload,
-      margin: 0,
-      qrOptions: { errorCorrectionLevel: logo ? 'H' : 'M' },
-      dotsOptions: { color: dark, type: style as never },
-      cornersSquareOptions: {
-        color: dark,
-        type: (style === 'square' ? 'square' : style === 'dots' ? 'dot' : 'extra-rounded') as never,
-      },
-      cornersDotOptions: { color: dark, type: (style === 'dots' ? 'dot' : 'square') as never },
+      margin: marginPx,
+      qrOptions: { errorCorrectionLevel: level },
+      dotsOptions,
+      cornersSquareOptions: { color: dark, type: eyeSquare as never },
+      cornersDotOptions: { color: dark, type: eyeDot as never },
       backgroundOptions: { color: light === 'transparent' ? 'rgba(0,0,0,0)' : light },
       image: logoData,
       imageOptions: { crossOrigin: 'anonymous', margin: 4, imageSize: 0.35, hideBackgroundDots: true },
@@ -229,7 +300,7 @@ async function renderQr(opts: ComposeOptions, size: number): Promise<HTMLCanvasE
     await QRCode.toCanvas(c, opts.payload, {
       width: size,
       margin: 1,
-      errorCorrectionLevel: 'M',
+      errorCorrectionLevel: level,
       color: { dark, light: light === 'transparent' ? '#FFFFFF' : light },
     })
     return c

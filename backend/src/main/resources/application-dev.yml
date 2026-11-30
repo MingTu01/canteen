@@ -86,3 +86,8 @@ logging:
     org.springframework: WARN
     org.springframework.jdbc.datasource.init: DEBUG
     org.springframework.boot.sql.init: DEBUG
+
+# dev 环境无 Redis:支付码改用进程内存储,保证「我的取餐码」可用
+canteen:
+  paycode:
+    memory-store: true

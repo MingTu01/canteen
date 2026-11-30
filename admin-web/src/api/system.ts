@@ -13,6 +13,18 @@ export interface OrderConfig {
   unsolicited_fee_dinner: string | number
 }
 
+/** 站点品牌与备案号(全局) */
+export interface SiteConfig {
+  name: string
+  icpEnabled: boolean
+  icpNumber: string
+}
+
+export const siteApi = {
+  get: () => api.get<SiteConfig>('/system/site').then((r) => r.data),
+  update: (data: SiteConfig) => api.put<void>('/admin/site', data).then((r) => r.data),
+}
+
 export const systemApi = {
   health: () => api.get<SystemHealth>('/system/health').then((r) => r.data),
   version: () => api.get<SystemVersion>('/system/version').then((r) => r.data),

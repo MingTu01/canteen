@@ -9,6 +9,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { useBrandingStore } from '@/stores/branding'
 import { useWechat } from '@/composables/useWechat'
+import { get } from '@/api'
 
 defineOptions({ name: 'Login' })
 
@@ -40,6 +41,9 @@ const branding = computed(() => brandingStore.branding)
 
 /** 版本号 */
 const version = __APP_VERSION__
+
+/** 站点备案号(全局,未登录也可读取;开关由后台控制) */
+const siteConfig = ref<{ icpEnabled: boolean; icpNumber: string } | null>(null)
 
 // ============ 微信登录回调处理 ============
 /** 微信回调处理中 */
@@ -182,6 +186,12 @@ const onBindSubmit = async (): Promise<void> => {
 }
 
 onMounted(() => {
+  // 备案号(失败忽略,不阻塞登录)
+  get<{ icpEnabled: boolean; icpNumber: string }>('/system/site')
+    .then((cfg) => {
+      siteConfig.value = cfg
+    })
+    .catch(() => {})
   // 如果已经登录,跳首页(路由守卫也会处理,这里双保险)
   if (authStore.isLoggedIn) {
     router.replace('/')
@@ -291,6 +301,15 @@ onMounted(() => {
     <div class="login-page__footer">
       <div class="login-page__version">v{{ version }}</div>
       <div class="login-page__copyright">© {{ new Date().getFullYear() }} 企业食堂订餐系统</div>
+      <a
+        v-if="siteConfig?.icpEnabled && siteConfig?.icpNumber"
+        class="login-page__icp"
+        href="https://beian.miit.gov.cn/"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ siteConfig.icpNumber }}
+      </a>
     </div>
 
     <!-- 微信回调处理中遮罩 -->
@@ -444,6 +463,14 @@ onMounted(() => {
     margin-top: 4px;
     font-size: 11px;
     color: $text-placeholder;
+  }
+
+  &__icp {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    color: $text-placeholder;
+    text-decoration: none;
   }
 
   &__wechat-loading {

@@ -11,6 +11,40 @@
 @import 'misans/lib/Normal/MiSans-Regular.min.css';
 
 // ============================================================
+// 餐券可选字体(思源黑体/思源宋体,SIL OFL 1.1,免费商用,零版权风险)
+// - 已按"数字+字母+人用餐券码"子集化,单个文件仅 7~9KB,按需加载
+// - 只声明 400 一个字重:请求 700 时浏览器合成加粗,保证"加粗"开关生效
+// ============================================================
+@font-face {
+  font-family: 'Voucher Sans';
+  src: url('/fonts/voucher-sans.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Voucher Sans Medium';
+  src: url('/fonts/voucher-sans-medium.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Voucher Serif';
+  src: url('/fonts/voucher-serif.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Voucher Serif Bold';
+  src: url('/fonts/voucher-serif-bold.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+// ============================================================
 // Vant 4 主题定制(CSS 变量覆盖,官方推荐方式)
 // ============================================================
 :root {
