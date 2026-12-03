@@ -111,14 +111,18 @@ public class StoreController {
             throw new BusinessException("食堂不存在");
         }
 
-        // ETag 基于 updatedAt 的毫秒值(食堂信息变更时才变),格式: v<epochSec>-<nano>
-        // 不再用 32-bit hashCode(碰撞风险),改用毫秒精度,几乎不可能碰撞
+        // ETag = updatedAt 毫秒值 + 签名轮换窗口(2 天)。
+        // 原因:图片 URL 的 HMAC 签名有效期 7 天,而客户端(H5/X86)会带 If-None-Match
+        // 复用缓存里的旧签名。若 ETag 只随 updatedAt 变化,门店资料长期不变时会一直返回
+        // 304,过期签名永远得不到刷新,表现为 logo/背景图长期 403 无法更新。
+        // 叠加 2 天窗口后,客户端最多 2 天就会拿到一次带新签名的 200 响应。
+        long signWindow = System.currentTimeMillis() / (2L * 24 * 60 * 60 * 1000);
         LocalDateTime updatedAt = s.getUpdatedAt();
         String etag;
         if (updatedAt != null) {
-            etag = "v" + updatedAt.toEpochSecond(ZoneOffset.UTC) + "-" + updatedAt.getNano();
+            etag = "v" + updatedAt.toEpochSecond(ZoneOffset.UTC) + "-" + updatedAt.getNano() + "-s" + signWindow;
         } else {
-            etag = "v0-0";
+            etag = "v0-0-s" + signWindow;
         }
 
         // If-None-Match 匹配 → 304 无 body,零带宽

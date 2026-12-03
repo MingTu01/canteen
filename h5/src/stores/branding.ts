@@ -37,6 +37,22 @@ const writeCache = (storeId: number, etag: string | null, data: Branding | null)
   }
 }
 
+/** 图片签名剩余有效期不足 1 天时视为不可用 */
+const SIGN_MIN_REMAIN_MS = 24 * 60 * 60 * 1000
+
+/** 缓存里的图片 URL 是否仍可访问(签名未过期) */
+function isImageUrlUsable(url?: string): boolean {
+  if (!url || !url.includes('/uploads/')) return true
+  const m = /[?&]exp=(\d+)/.exec(url)
+  if (!m) return false
+  return Number(m[1]) - Date.now() > SIGN_MIN_REMAIN_MS
+}
+
+function isCacheUsable(data: Branding | null): boolean {
+  if (!data) return false
+  return [data.logoUrl, data.imageUrl, data.terminalBackgroundUrl, data.h5BannerUrl].every(isImageUrlUsable)
+}
+
 export const useBrandingStore = defineStore('branding', () => {
   const branding = ref<Branding | null>(null)
   const etag = ref<string | null>(null)
@@ -56,20 +72,33 @@ export const useBrandingStore = defineStore('branding', () => {
     }
 
     const cache = readCache(storeId)
-    // 有缓存则先秒开
-    if (cache?.data) {
+    const cacheUsable = isCacheUsable(cache?.data ?? null)
+    // 缓存里的图片签名仍有效才秒开;临期/过期时不展示,避免出现 403 破图
+    if (cache?.data && cacheUsable) {
       branding.value = cache.data
       etag.value = cache.etag
     }
 
     try {
-      const res = await getBranding(storeId, cache?.etag)
+      // 签名过期时不要带 If-None-Match,并加缓存穿透参数,强制服务端返回 200 + 新签名
+      const res = await getBranding(storeId, cacheUsable ? cache?.etag : null, !cacheUsable)
       if (res.status === 304) {
-        // 数据未变,保留缓存(如尚未展示则补上)
-        if (!branding.value && cache?.data) {
-          branding.value = cache.data
+        if (cacheUsable) {
+          // 数据未变,保留缓存(如尚未展示则补上)
+          if (!branding.value && cache?.data) {
+            branding.value = cache.data
+          }
+          etag.value = cache?.etag || null
+          return
         }
-        etag.value = cache?.etag || null
+        // 兜底:未带 ETag 却返回 304 时,加缓存穿透参数强制再拉一次完整数据
+        const fresh = await getBranding(storeId, null, true)
+        const freshBody = fresh.data?.data
+        if (freshBody) {
+          branding.value = freshBody
+          etag.value = (fresh.headers['etag'] as string | undefined) ?? null
+          writeCache(storeId, etag.value, freshBody)
+        }
         return
       }
 

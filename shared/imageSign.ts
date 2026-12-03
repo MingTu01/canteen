@@ -14,7 +14,7 @@
 const IMAGE_FIELDS = [
   'imageUrl', 'avatar', 'logoUrl', 'image', 'dishImage',
   'coverImage', 'iconUrl', 'photo', 'thumbnail', 'picUrl',
-  'templateImageUrl', 'qrLogoUrl',
+  'templateImageUrl', 'qrLogoUrl', 'terminalBackgroundUrl',
 ]
 
 /** 签名缓存:originalUrl → { signedUrl, expireAt } */

@@ -27,11 +27,14 @@ export function getPublicStores(): Promise<PublicStore[]> {
 export function getBranding(
   storeId: number,
   etag?: string | null,
+  cacheBust = false,
 ): Promise<AxiosResponse<ApiResponse<Branding> | undefined>> {
   const headers: Record<string, string> = {}
   if (etag) headers['If-None-Match'] = etag
+  // 缓存签名失效时加时间戳,绕过浏览器/中间层 HTTP 缓存,确保拿到 200 + 新签名
+  const url = cacheBust ? `/store/${storeId}/branding?_t=${Date.now()}` : `/store/${storeId}/branding`
   return rawAxios.get<ApiResponse<Branding>, AxiosResponse<ApiResponse<Branding> | undefined>>(
-    `/store/${storeId}/branding`,
+    url,
     {
       headers,
       // 接受 304 作为成功状态(axios 默认只接受 2xx)

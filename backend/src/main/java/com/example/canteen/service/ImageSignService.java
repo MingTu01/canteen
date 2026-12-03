@@ -44,17 +44,38 @@ public class ImageSignService {
         if (path == null || path.isBlank()) return path;
         if (!path.startsWith("/uploads/")) return path;
 
+        // 先剥离旧签名参数(历史数据/客户端回传可能带有已过期的 sig/exp),
+        // 否则会叠加上过期签名,Jackson 侧也会误判为"已签名"而跳过刷新。
+        String clean = stripSignParams(path);
+
         long exp = System.currentTimeMillis() + signTtlMs;
         // 签名内容:纯路径(去掉 query 参数)+ exp
-        String purePath = path;
+        String purePath = clean;
         int qIdx = purePath.indexOf('?');
         if (qIdx >= 0) purePath = purePath.substring(0, qIdx);
 
         String sig = computeHmac(purePath + "|" + exp);
 
         // 附加签名参数(保留原 query 参数如 ?v=mtime)
-        String sep = path.contains("?") ? "&" : "?";
-        return path + sep + "sig=" + sig + "&exp=" + exp;
+        String sep = clean.contains("?") ? "&" : "?";
+        return clean + sep + "sig=" + sig + "&exp=" + exp;
+    }
+
+    /** 去掉 URL query 中的 sig / exp 参数,保留其余参数(如 ?v=mtime) */
+    private String stripSignParams(String url) {
+        int q = url.indexOf('?');
+        if (q < 0) return url;
+        String path = url.substring(0, q);
+        StringBuilder kept = new StringBuilder();
+        for (String part : url.substring(q + 1).split("&")) {
+            if (part.isEmpty()) continue;
+            int eq = part.indexOf('=');
+            String name = eq >= 0 ? part.substring(0, eq) : part;
+            if ("sig".equals(name) || "exp".equals(name)) continue;
+            if (kept.length() > 0) kept.append('&');
+            kept.append(part);
+        }
+        return kept.length() == 0 ? path : path + "?" + kept;
     }
 
     /**

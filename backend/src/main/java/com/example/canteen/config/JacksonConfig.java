@@ -58,10 +58,9 @@ public class JacksonConfig {
         @Override
         public void serialize(String value, JsonGenerator gen, SerializerProvider provider) throws IOException {
             if (value != null && value.contains("/uploads/")) {
-                // 已带签名的跳过(避免重复签名)
-                if (!value.contains("sig=") || !value.contains("exp=")) {
-                    value = signService.sign(value);
-                }
+                // 始终重新签名:sign() 内部会先剥离旧 sig/exp,
+                // 避免历史脏数据中的过期签名被原样返回(客户端永久 403)。
+                value = signService.sign(value);
             }
             gen.writeString(value);
         }
