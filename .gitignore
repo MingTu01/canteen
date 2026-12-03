@@ -51,9 +51,15 @@ canteen-mysqldump-err.log
 # 构建产物输出目录(由 scripts/build.sh 生成,卷映射到容器)
 deploy/
 
-# X86 终端源码与一键打包工作区(本地维护,含 node_modules/redist/安装包,不提交)
+# X86 终端:v2 继续本地维护;v3 源码已纳入版本库(分支 x86-v3),仅忽略依赖与构建产物
 x86-v2/
-x86-v3/
+x86-v3/.build-trash/
+x86-v3/terminal/node_modules/
+x86-v3/terminal/dist/
+x86-v3/src-python/build/
+x86-v3/src-python/dist/
+x86-v3/src-python/output/
+x86-v3/src-python/redist/
 
 # Docker
 docker-compose.override.yml

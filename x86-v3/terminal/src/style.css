@@ -1,0 +1,496 @@
+@import "tailwindcss";
+
+/* ============================================================
+ * 全局字体:系统「微软雅黑」
+ * ------------------------------------------------------------
+ * 为什么不用 web 字体(MiSans):
+ *   misans npm 包按 unicode-range 拆成 186 个 woff2 分片(合计 3.95MB,
+ *   占构建产物 88%)。中文汉字在 CJK 码位里高度分散,一屏文本就会命中
+ *   几十个分片 → 几十个并发小请求 + QtWebEngine(Chrome 83)逐条匹配
+ *   unicode-range,低配机(≤2 核 / 4GB)CPU 被直接打满,表现为文字渲染
+ *   卡顿、页面「转圈」。改用系统字体后这部分开销归零。
+ *
+ * 覆盖范围:微软雅黑自 Windows Vista 起随系统内置,Win7 32 位 ~ Win11
+ *   全系列均自带,且本就是为屏幕显示设计的字形,放屏清晰度足够。
+ *   只用常规(400)/ 粗体(700)两个字重,系统均自带;不要引用 Light 等
+ *   高级字重 —— Win7 的雅黑 6.02 没有 Light,引用了会回退成常规体。
+ * ============================================================ */
+
+/* ============================================================
+ * Tailwind v4 @theme:生成 --color-* 工具类(对齐 H5 variables.scss)
+ * ============================================================ */
+@theme {
+  --color-background: #ffffff;
+  --color-foreground: #0e1115;
+  --color-primary: #0065fd;
+  --color-primary-foreground: #ffffff;
+  --color-card: #ffffff;
+  --color-card-foreground: #0e1115;
+  --color-secondary: #eff1f4;
+  --color-secondary-foreground: #333942;
+  --color-muted: #eff1f4;
+  --color-muted-foreground: #7f8d9f;
+  --color-border: #e7eaef;
+  --color-accent: #e5e9ff;
+  --color-accent-foreground: #00266b;
+  --color-destructive: #ef4444;
+  --color-success: #07c160;
+  --color-warning: #ff976a;
+  --color-ring: #557fff;
+  /* 餐次三色(与 H5 useMealConfig.ts 完全一致) */
+  --color-meal-breakfast: #ff6b35;
+  --color-meal-lunch: #10b981;
+  --color-meal-dinner: #7c3aed;
+}
+
+/* ============================================================
+ * 设计稿统一配色变量(对齐 H5 --doubao-* 变量,所有页面内联引用)
+ * ============================================================ */
+:root {
+  --doubao-background: #ffffff;
+  --doubao-foreground: #0e1115;
+  --doubao-primary: #0065fd;
+  --doubao-primary-foreground: #ffffff;
+  --doubao-card: #ffffff;
+  --doubao-card-foreground: #0e1115;
+  --doubao-secondary: #eff1f4;
+  --doubao-secondary-foreground: #333942;
+  --doubao-muted: #eff1f4;
+  --doubao-muted-foreground: #7f8d9f;
+  --doubao-border: #e7eaef;
+  --doubao-ring: #557fff;
+  --doubao-accent: #e5e9ff;
+  --doubao-accent-foreground: #00266b;
+  --doubao-destructive: #ef4444;
+  --doubao-success: #07c160;
+  --doubao-warning: #ff976a;
+  --doubao-radius: 16px; /* 主卡片统一 16px(H5 模板核心规范) */
+  --doubao-radius-sm: 12px; /* 中等元素 */
+  --doubao-radius-xs: 8px; /* 小元素 */
+  --doubao-input: #e7eaef;
+  /* 餐次配色(与 H5 完全一致) */
+  --doubao-meal-breakfast: #ff6b35;
+  --doubao-meal-lunch: #10b981;
+  --doubao-meal-dinner: #7c3aed;
+  /* 餐次 rgba(用于胶囊渐变背景) */
+  --doubao-meal-breakfast-rgb: 255, 107, 53;
+  --doubao-meal-lunch-rgb: 16, 185, 129;
+  --doubao-meal-dinner-rgb: 124, 58, 237;
+}
+
+html,
+body {
+  /* 深色底色与 App.vue .app-root(#0e1115)一致,
+     消除启动期/页面切换白底闪烁(终端为深色主题,改动安全) */
+  background: #0e1115;
+  color: var(--doubao-foreground);
+  /* 微软雅黑优先(Win7 32 位 ~ Win11 全内置);其余为跨平台兜底(开发机等) */
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB',
+    'Noto Sans CJK SC', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  /* 禁用文本选择(终端触摸屏防误选) */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+
+/* ============================================================
+ * 多分辨率适配策略
+ * - 终端设备:1920×1080(标准横屏) / 1280×720(旧设备横屏) / 1080×1920(竖屏)
+ * - 使用 CSS 变量 + clamp() 实现流式缩放,避免硬编码尺寸
+ * - 通过 aspect-ratio 媒体查询区分横屏/竖屏布局
+ * ============================================================ */
+:root {
+  /* 字号流式缩放:横屏 1080p 基准,旧设备 720p 自动缩小 */
+  --fs-xs: clamp(10px, 0.9vw, 12px);
+  --fs-sm: clamp(12px, 1.1vw, 14px);
+  --fs-base: clamp(14px, 1.3vw, 16px);
+  --fs-lg: clamp(16px, 1.6vw, 20px);
+  --fs-xl: clamp(18px, 2vw, 24px);
+  --fs-2xl: clamp(24px, 2.8vw, 32px);
+  --fs-3xl: clamp(32px, 4vw, 48px);
+  --fs-4xl: clamp(48px, 6vw, 72px);
+  --fs-clock: clamp(64px, 8vw, 120px); /* 待机页时钟(居中显示) */
+
+  /* 触摸目标尺寸:最小 44px(无障碍标准),推荐 56-64px */
+  --touch-min: 44px;
+  --touch-md: 56px;
+  --touch-lg: 72px;
+}
+
+/* 竖屏设备布局调整(宽 < 高) */
+@media (orientation: portrait) {
+  :root {
+    /* 竖屏字号略小,避免拥挤 */
+    --fs-clock: clamp(48px, 8vh, 96px);
+  }
+}
+
+/* 低分辨率横屏(720p) */
+@media (max-width: 1366px) and (orientation: landscape) {
+  :root {
+    --doubao-radius: 12px;
+    --doubao-radius-sm: 10px;
+  }
+}
+
+/* ============================================================
+ * 全局工具类(对齐 H5 .card / .price / .text-* 等)
+ * ============================================================ */
+.card {
+  background: var(--doubao-card);
+  border: 1px solid var(--doubao-border);
+  border-radius: var(--doubao-radius);
+  padding: 16px;
+}
+
+.price {
+  color: var(--doubao-primary);
+  font-weight: 700;
+  font-size: 16px;
+}
+.price::before {
+  content: '¥';
+  font-size: 12px;
+  font-weight: 400;
+  margin-right: 1px;
+}
+
+.text-primary { color: var(--doubao-foreground); }
+.text-secondary { color: var(--doubao-secondary-foreground); }
+.text-muted { color: var(--doubao-muted-foreground); }
+.text-danger { color: var(--doubao-destructive); }
+.text-success { color: var(--doubao-success); }
+.text-warning { color: var(--doubao-warning); }
+
+.text-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.text-ellipsis-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.flex { display: flex; }
+.flex-center { display: flex; align-items: center; justify-content: center; }
+.flex-between { display: flex; align-items: center; justify-content: space-between; }
+.flex-1 { flex: 1; }
+
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mb-8 { margin-bottom: 8px; }
+.mb-12 { margin-bottom: 12px; }
+.mb-16 { margin-bottom: 16px; }
+
+/* ============================================================
+ * 终端专用样式
+ * ============================================================ */
+.terminal-container {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 隐藏滚动条(终端触摸屏不需要滚动条) */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ============================================================
+ * 动画(对齐 H5,仅保留终端必要的)
+ * ============================================================ */
+/* 待机页脉冲刷卡区 */
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); opacity: 1; }
+  50% { transform: scale(1.08); opacity: 0.6; }
+  100% { transform: scale(0.95); opacity: 1; }
+}
+@keyframes float-icon {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.card-pulse { animation: pulse-ring 2.4s ease-in-out infinite; }
+.card-icon-float { animation: float-icon 2.4s ease-in-out infinite; }
+
+/* 旋转 spinner(加载/验证页) */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { animation: spin 0.8s linear infinite; }
+
+/* 通用按钮按压反馈(触摸屏触感) */
+.btn-press {
+  transition: transform 0.12s ease, box-shadow 0.16s ease, border-color 0.16s ease, opacity 0.15s ease;
+}
+.btn-press:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
+/* 页面切换过渡 */
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ============================================================
+ * 终端主按钮(大尺寸触摸目标)
+ * ============================================================ */
+.btn-terminal {
+  background: var(--doubao-primary);
+  color: var(--doubao-primary-foreground);
+  font-weight: 700;
+  border-radius: var(--doubao-radius);
+  border: none;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+  /* 触摸目标最小 56px */
+  min-height: var(--touch-md);
+}
+.btn-terminal:active {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+.btn-terminal:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 次按钮(描边) */
+.btn-terminal-outline {
+  background: transparent;
+  color: var(--doubao-primary);
+  border: 1px solid var(--doubao-primary);
+  font-weight: 400;
+  border-radius: var(--doubao-radius);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+  min-height: var(--touch-md);
+}
+.btn-terminal-outline:active {
+  transform: scale(0.97);
+  background: rgba(0, 101, 253, 0.06);
+}
+
+/* 危险按钮(取消/退出) */
+.btn-terminal-danger {
+  background: transparent;
+  color: var(--doubao-destructive);
+  border: 1px solid var(--doubao-destructive);
+  font-weight: 400;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.btn-terminal-danger:active {
+  transform: scale(0.97);
+  background: rgba(239, 68, 68, 0.06);
+}
+
+/* ============================================================
+ * 触屏优化
+ * ============================================================ */
+/* ★ 禁止双指捏合缩放(2026-10-01 现场反馈:双指滑动能把界面放大缩小)
+ *
+ * 为什么 index.html 里的 viewport `user-scalable=no` 拦不住:
+ *   Chromium 会忽略该 meta 对 pinch 的限制,真正管用的是 touch-action ——
+ *   Blink 的 TouchActionFilter 见到不含 pinch-zoom 的 touch-action 会直接
+ *   丢弃 GesturePinchUpdate,捏合在**合成器层**就被拒,main 线程不参与,
+ *   零性能开销(这点对 J1900 很重要,所以刻意不用 JS preventDefault 方案:
+ *   在 document 上挂非 passive 的 touch 监听会把滚动的首帧判断推回主线程)。
+ *
+ * 为什么必须写在 html/body:
+ *   touch-action **不继承**;判定用的是「触点 → 祖先链」的**交集**。
+ *   写在这一层,子元素即便写了含 pinch-zoom 的 manipulation,交集后仍不含
+ *   pinch-zoom,照样拦得住。
+ *
+ * pan-x pan-y = 只允许单指平移(正常滚动/拖拽完全不受影响),不含
+ * pinch-zoom,也不含双击缩放 —— 比原来的 manipulation 只少"缩放",更严。
+ *
+ * ⚠️ 本条写在 `@import "tailwindcss"` 之后、属于**非层化规则**:Chrome 83
+ *    不认 @layer(Chrome 99+ 才有),Tailwind 那些 @layer 块会被整块丢弃,
+ *    而本文件尾部的非层化规则照常生效 —— 这也是它能压过任何工具类的原因。
+ */
+html,
+body {
+  touch-action: pan-x pan-y;
+}
+
+/* 触屏优化:消除浏览器 300ms 点击延迟
+   (原为 manipulation = pan-x pan-y pinch-zoom,这里去掉 pinch-zoom,
+    与上面的全局规则方向一致,避免"局部把缩放又放开") */
+button, [role="button"], input, select, textarea, a, .btn-terminal {
+  touch-action: pan-x pan-y;
+}
+
+/* ============================================================
+ * 低端设备降级(data-tier='low')
+ * ============================================================
+ * 触发方式:src-python/main.py 用 GlobalMemoryStatusEx + os.cpu_count()
+ * 探测物理内存与核数,在 DocumentCreation 阶段注入 window.__deviceTier;
+ * 前端 utils/deviceTier.ts 在 createApp 之前给 <html> 打上 data-tier。
+ * 判定为 low 的典型机型:≤2 核 或 ≤4GB 内存(食堂终端的低配主力机型)。
+ *
+ * ------------------------------------------------------------
+ * 这里只做**有实测依据的降级**,不凑数
+ * ------------------------------------------------------------
+ * 本代码库此前已做过一轮低端机优化,下面这些"看起来该砍"的项
+ * 实际上已经不存在,所以这里不再重复处理:
+ *   - backdrop-filter:全代码库 0 处使用(前人刻意避开,见组件内注释)
+ *   - box-shadow 过渡:组件内已显式禁用(0 → 3px 会触发合成层重建)
+ *   - 首屏字体:已改用系统「微软雅黑」,零字体请求、零 unicode-range 匹配
+ *   - 长列表:OrderQueryModal 已做 20 条/页分页,无一次性渲染 500 项的瓶颈
+ *
+ * 因此 low 档的真实收益集中在**阴影**这一项上:
+ * 大模糊半径阴影(如 0 24px 64px rgba(0,0,0,.28))在软件光栅化
+ * (集显 / SwiftShader)下需要对阴影区域的每个像素做高斯模糊,
+ * 弹窗打开、页面切换时会一次性产生几十毫秒的绘制阻塞。
+ * 低配机上这是可感知掉帧的主要来源之一。
+ *
+ * ------------------------------------------------------------
+ * 为什么用 !important
+ * ------------------------------------------------------------
+ * 降级规则是**全局策略**,必须能压过任何组件内的 scoped 局部样式
+ * (.foo[data-v-xxx])。若靠选择器特异性硬拼,新增组件时容易漏掉。
+ * 用 !important 的语义正是"无论如何都要降级",且让新组件自动生效,
+ * 可维护性反而更好。这是降级样式表的标准做法。
+ * ============================================================ */
+
+/* 1) 阴影:大模糊半径 → 无。
+ *    用 1px 描边补偿层次感(见规则 2),视觉上有损失但功能完整。
+ *    text-shadow 一并关闭:本项目未使用,纯防御。 */
+html[data-tier='low'] *,
+html[data-tier='low'] *::before,
+html[data-tier='low'] *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+/* 2) 阴影换描边:深色主题下保证弹层/浮层的边界仍然可辨。
+ *    1px 实线描边的绘制成本相对高斯模糊可忽略不计。
+ *    用属性包含选择器覆盖常见浮层命名,避免逐个组件列举。 */
+html[data-tier='low'] [class*='modal'],
+html[data-tier='low'] [class*='dropdown'],
+html[data-tier='low'] [class*='picker'],
+html[data-tier='low'] [class*='popup'],
+html[data-tier='low'] [class*='toast'] {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 3) 毛玻璃与滤镜:防御性关闭。
+ *    当前 0 处使用(收益为零),但成本也为零,且能防止后续引入时
+ *    低配机"静默变卡"——backdrop-filter 在集显上是逐帧全屏模糊,
+ *    单这一项就能吃掉 30% 以上的帧预算。留着当护栏。 */
+html[data-tier='low'] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+
+/* 4) 装饰性无限动画:关闭。
+ *    这两个类目前是死代码(全代码库无引用),规则为防御性存在——
+ *    将来有人启用时会自动降级,不会让低配机莫名其妙地持续掉帧。
+ *    注意这里是**显式列举**而非通用 animation:none,
+ *    因为加载 spinner 必须保留(见规则 5)。 */
+html[data-tier='low'] .card-pulse,
+html[data-tier='low'] .card-icon-float {
+  animation: none !important;
+}
+
+/* 5) 【已于 2026-09-26 删除,勿再加回】
+ *
+ *    原内容:html[data-tier=low|mid] .day-section { content-visibility: auto }
+ *    删除原因:
+ *      a) 线上内核是 QtWebEngine 5.15.2 / Chrome 83,而 content-visibility
+ *         自 Chrome 85 起才支持 —— 这段从写下那天起就是**死代码**
+ *         (已用探针实测:属性不生效)。
+ *      b) .day-section(30 天堆叠区块)这个结构本身已随「选菜页改日期分页、
+ *         一天一屏」被移除。
+ *    若将来需要"视口外跳过渲染",先确认内核版本再动手。
+ */
+
+/* 6) 加载 spinner:保留,仅降频。
+ *    旋转反馈是"程序没死"的唯一视觉证据(验证页/下单中/弹窗确认),
+ *    低配机上一旦关掉,用户会以为卡死而反复刷点击,反而更糟。
+ *    0.8s → 1.2s:合成帧数减少约 1/3,但仍然是明确的"在动"。
+ *    特异性 (0,2,1) 高于规则 4 的 (0,1,1),不冲突。 */
+html[data-tier='low'] .spinner {
+  animation-duration: 1.2s !important;
+}
+
+/* ============================================================
+ * 滚动容器:绘制包含(contain: paint)
+ * ============================================================
+ * 背景:订餐页/订单页等长列表**滚动**时只有约 24fps,而同一页面静止时
+ * 是满帧 60fps;且帧耗时与 DOM 数量几乎无关(962 节点与 12288 节点
+ * 掉到的是同一个 ~42ms/帧)。
+ *
+ * 实测(CDP Performance.getMetrics,滚动 4000px / 177 帧,本机满速):
+ *   ScriptDuration        0.015s  ← JS 只占 15ms
+ *   LayoutDuration        0.002s  ← 布局 2ms
+ *   RecalcStyleDuration   0.002s  ← 样式计算 2ms
+ *   LayoutCount           2       ← 几乎没有重新布局
+ *   TaskDuration          6.259s  ← 但主线程 100% 被占满
+ * 即:开销既不在 JS、也不在布局,而在**绘制/提交**——滚动容器没有自己的
+ * 合成层,每帧都要在主线程重绘整个可视区。
+ *
+ * 修复:给滚动容器声明 contain: paint,浏览器即可将其视为独立的绘制边界,
+ * 滚动退化为纯合成操作(GPU 平移),不再逐帧重绘。
+ *
+ * A/B 实测(同机同数据,固定 22px/帧,60 帧):
+ *   环境              原始 p50   contain:paint p50   滚动 4000px 墙钟
+ *   本机满速(high)     42.5ms     16.7ms              2472ms → 982ms
+ *   降速 8x(J1900档)   42.2ms     16.7ms              2482ms → 1009ms
+ *   降速 8x + low 档   40.6ms     16.7ms              2298ms → 1008ms
+ * 三档一致:p50 回到 16.7ms(60fps),墙钟快约 2.4 倍。
+ * 对照项均无效:去掉 sticky / 阴影 / 圆角只能到 33~34ms;
+ * content-visibility 单独用也只到 34ms。而 will-change:transform 与
+ * translateZ(0) 效果同 contain:paint,但 p90 抖动更大(首次整层栅格化),
+ * 故取 contain:paint。
+ *
+ * ⚠️ 约束:contain:paint 会使元素成为 stacking context 与**绝对/固定定位
+ * 后代的包含块**,并裁剪其绘制内容。因此本规则**只能加在没有
+ * position:fixed 后代的纯滚动列表上**。已核对:
+ *   - OrderQuery / OrderMenu / DateSidebar 无 fixed 后代 ✓
+ *   - .select__cart-list(选菜页右栏购物车)无 fixed 后代 ✓
+ *   - .meal-section__grid(菜品超过 4 道时的兜底滚动)无 fixed 后代 ✓
+ *   - .settings__body 与 .pickup-info__dishes 暂不加:前者内含 .modal
+ *     (fixed),后者所在视图有 fixed 的「关闭」按钮,需先确认 DOM 层级。
+ * 若后续给这些容器加 fixed 子元素,必须同步把它们从本规则移除。
+ *
+ * 2026-09-26 更新:随「选菜页改日期分页 + 删除确认页与购物车弹窗」,
+ * 移除 .select__content / .confirm__body / .cart-modal__body 三个选择器
+ * (对应容器已不存在),新增 .select__cart-list / .meal-section__grid。
+ *
+ * 2026-09-26 二次更新(订单页改方格):
+ *   - 移除 .query__content —— 订单页已改「早/午/晚 3 行方格一屏」,overflow
+ *     改为 hidden,不再是滚动容器,套 contain:paint 反而无意义。
+ *   - 新增 .order-meal__grid —— 订单页菜品格,菜品超过 4 道时内部兜底滚动。
+ *   - .date-sidebar__list 保留:日期栏自身仍可能列表过长而滚动。
+ * ============================================================ */
+.menu__content,
+.date-sidebar__list,
+.select__cart-list,
+.meal-section__grid,
+.order-meal__grid,
+.oqm__list,
+.oqm__rs-dishes {
+  contain: paint;
+}
